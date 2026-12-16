@@ -2848,6 +2848,114 @@
     };
   }
 
+  // ================= AUDIT EVALUATION ENGINE =================
+  function makeDefaultAnswers(scenarioKey, fillVal = 'yes') {
+    const sc = SCENARIOS[scenarioKey] || SCENARIOS.S2D;
+    const answers = {};
+    sc.criteria.forEach(c => { answers[c.id] = fillVal; });
+    return answers;
+  }
+
+  function evaluateConsultation(consult) {
+    const sc = SCENARIOS[consult.scenario] || SCENARIOS.S2D;
+    const answers = consult.answers || {};
+    const zeroed = answers.connect_ukr === 'no';
+
+    let earned = 0;
+    let possible = 0;
+    const blockTotals = {};
+    AUDIT_BLOCKS.forEach(b => { blockTotals[b.id] = { earned: 0, possible: 0, pct: null }; });
+    const failed = [];
+
+    sc.criteria.forEach(crit => {
+      const ans = answers[crit.id];
+      if (ans === 'na' && crit.allowNA) return;
+      possible += crit.weight;
+      blockTotals[crit.block].possible += crit.weight;
+      if (ans === 'yes') {
+        earned += crit.weight;
+        blockTotals[crit.block].earned += crit.weight;
+      } else {
+        failed.push({
+          id: crit.id,
+          block: crit.block,
+          title: crit.title,
+          weight: crit.weight,
+          zeroOut: !!crit.zeroOut
+        });
+      }
+    });
+
+    AUDIT_BLOCKS.forEach(b => {
+      const bt = blockTotals[b.id];
+      bt.pct = bt.possible > 0 ? Math.round((bt.earned / bt.possible) * 100) : null;
+    });
+
+    const rawPct = possible > 0 ? Math.round((earned / possible) * 100) : 0;
+    const finalPct = zeroed ? 0 : rawPct;
+
+    return {
+      scenario: sc,
+      zeroed,
+      earned: zeroed ? 0 : earned,
+      possible,
+      pct: finalPct,
+      blocks: blockTotals,
+      failed
+    };
+  }
+
+  function aggregateConsultations(consultations) {
+    const list = Array.isArray(consultations) ? consultations : [];
+    if (!list.length) {
+      return { count: 0, avgPct: null, zeroedCount: 0, closeYes: 0, closeTotal: 0, blocks: {}, topFails: [] };
+    }
+    let sumPct = 0;
+    let zeroedCount = 0;
+    let closeYes = 0;
+    let closeTotal = 0;
+    const blockAcc = {};
+    AUDIT_BLOCKS.forEach(b => { blockAcc[b.id] = { sum: 0, n: 0, pct: null }; });
+    const failMap = {};
+
+    list.forEach(c => {
+      const ev = evaluateConsultation(c);
+      sumPct += ev.pct;
+      if (ev.zeroed) zeroedCount++;
+      if (c.triedToClose === 'yes') { closeYes++; closeTotal++; }
+      else if (c.triedToClose === 'no') { closeTotal++; }
+
+      AUDIT_BLOCKS.forEach(b => {
+        if (ev.blocks[b.id].pct !== null) {
+          blockAcc[b.id].sum += ev.blocks[b.id].pct;
+          blockAcc[b.id].n += 1;
+        }
+      });
+
+      ev.failed.forEach(f => {
+        if (!failMap[f.title]) failMap[f.title] = { title: f.title, count: 0, block: f.block, zeroOut: f.zeroOut };
+        failMap[f.title].count += 1;
+      });
+    });
+
+    AUDIT_BLOCKS.forEach(b => {
+      blockAcc[b.id].pct = blockAcc[b.id].n ? Math.round(blockAcc[b.id].sum / blockAcc[b.id].n) : null;
+    });
+
+    const topFails = Object.values(failMap).sort((a, b) => b.count - a.count);
+
+    return {
+      count: list.length,
+      avgPct: Math.round((sumPct / list.length) * 10) / 10,
+      zeroedCount,
+      closeYes,
+      closeTotal,
+      blocks: blockAcc,
+      topFails
+    };
+  }
+
+
   // ================= DEMO DATA =================
   function createDemoData() {
     const s1 = 'st_1', s2 = 'st_2', s3 = 'st_3';
@@ -3402,6 +3510,43 @@
     }
   };
 
+  window.openSupervisorIssuesModal = function(kind) {
+    if (!state.excel) return;
+    const supLow = state.kpiSupervisor.toLowerCase();
+    const rows = state.excel.planFactAll.filter(r => r.supervisor.toLowerCase() === supLow);
+    const itemsHtml = rows.map(r => {
+      const prpList = state.excel.prpIssuesByOutlet?.[r.normOutlet] || [];
+      const popList = state.excel.popMissingByOutlet?.[r.normOutlet] || [];
+      const cnt = kind === 'prp' ? prpList.length : popList.length;
+      if (!cnt) return '';
+      const prpFail = prpList.filter(x => x.status.toLowerCase() === 'неуспішно').length;
+      const prpCheck = prpList.length - prpFail;
+      return `
+        <div class="card" style="background:var(--surface-2);box-shadow:none;padding:12px;" onclick="closeModal();openOutletRegsFromKpi('${esc(r.normOutlet)}')">
+          <div class="card-top" style="margin-bottom:2px;">
+            <div style="font-weight:700;font-size:15px;">${esc(r.city)} — ${esc(r.address || r.outlet)}</div>
+            <span class="badge ${kind === 'prp' ? 'badge-red' : 'badge-purple'}">${cnt}</span>
+          </div>
+          <div class="card-sub">
+            <span class="mono-code">${esc(r.outlet)}</span>
+            ${kind === 'prp' ? ` • Неуспішно: <strong>${prpFail}</strong>, Перевірка: <strong>${prpCheck}</strong>` : ' • Відсутня реєстрація у Siebel'}
+          </div>
+        </div>
+      `;
+    }).filter(Boolean).join('') || `<div style="font-size:13px;color:var(--text-secondary);">Записів не знайдено.</div>`;
+
+    openModal(
+      kind === 'prp' ? 'Проблемні PrP по аутлетах' : 'PoP без реєстрації в Siebel',
+      `<div class="card-list">${itemsHtml}</div>`
+    );
+  };
+
+  window.openOutletRegsFromKpi = function(normOutlet) {
+    openOutletFromKpi(normOutlet);
+    state.storeSubtab = 'regs';
+    render();
+  };
+
   function renderKpiTile(label, fact, plan, prog, progPctRatio, extraSub = '') {
     const pct = plan > 0
       ? (prog !== null && prog !== undefined ? Math.round((prog / plan) * 1000) / 10 : Math.round((fact / plan) * 1000) / 10)
@@ -3560,13 +3705,13 @@
           <div class="stat-val ${avgTnps >= 0.7 ? 'score-green' : 'score-orange'}">${fmtPct(avgTnps)}</div>
           <div class="stat-label">Сер. tNPS (${fmtPct(avgSl)} SL)</div>
         </div>
-        <div class="stat-card">
+        <div class="stat-card" style="cursor:pointer;" onclick="openSupervisorIssuesModal('prp')">
           <div class="stat-val score-red">${totalPrpFail + totalPrpCheck}</div>
-          <div class="stat-label">PrP (${totalPrpFail} неусп / ${totalPrpCheck} перев)</div>
+          <div class="stat-label">PrP (${totalPrpFail} неусп / ${totalPrpCheck} перев) ▸</div>
         </div>
-        <div class="stat-card">
+        <div class="stat-card" style="cursor:pointer;" onclick="openSupervisorIssuesModal('pop')">
           <div class="stat-val" style="color:var(--purple);">${totalPopMissing}</div>
-          <div class="stat-label">PoP без Siebel (55+: ${fmtNum(respect55)})</div>
+          <div class="stat-label">PoP без Siebel (55+: ${fmtNum(respect55)}) ▸</div>
         </div>
       </div>
 
