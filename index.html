@@ -1535,6 +1535,88 @@
       font-size: 12px;
     }
 
+
+    /* ================= V6 STANDALONE AUDITS & AUDIT PDF REPORT ================= */
+    .field input[type="month"] {
+      width: 100%;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 16px;
+      font-family: inherit;
+      color: var(--text);
+      outline: none;
+      -webkit-appearance: none;
+      appearance: none;
+    }
+    .field input[type="month"]:focus {
+      border-color: var(--primary);
+    }
+
+    .segmented-2 {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 6px;
+    }
+
+    .period-inline-bar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--surface);
+      border: 0.5px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 7px 12px;
+      margin: -4px 0 10px;
+      box-shadow: var(--shadow);
+    }
+    .period-inline-bar input[type="date"],
+    .period-inline-bar input[type="month"] {
+      flex: 1;
+      border: none;
+      background: transparent;
+      color: var(--text);
+      font-size: 15px;
+      font-weight: 600;
+      font-family: inherit;
+      outline: none;
+      padding: 2px 0;
+      min-width: 0;
+      -webkit-appearance: none;
+      appearance: none;
+    }
+
+    .audit-actions-bar {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .audit-section-label {
+      font-size: 13px;
+      font-weight: 700;
+      text-transform: uppercase;
+      color: var(--text-secondary);
+      margin: 12px 0 8px 4px;
+    }
+    .audit-section-label:first-child {
+      margin-top: 0;
+    }
+
+    .report-preview-box {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 13px;
+      margin-bottom: 12px;
+    }
+    .report-preview-box.empty {
+      border-color: rgba(255, 149, 0, 0.45);
+      background: var(--orange-soft);
+    }
+
 </style>
 </head>
 <body>
@@ -2100,6 +2182,24 @@
     const parts = String(iso).split('-');
     if (parts.length !== 3) return String(iso);
     return `${parts[2]}.${parts[1]}.${parts[0]}`;
+  }
+
+  function currentMonthStr() {
+    const d = new Date();
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    return `${y}-${m}`;
+  }
+
+  function formatMonthLabel(ym) {
+    if (!ym || !/^\d{4}-\d{2}$/.test(String(ym))) return String(ym || '—');
+    const [y, m] = String(ym).split('-');
+    const names = [
+      'Січень', 'Лютий', 'Березень', 'Квітень', 'Травень', 'Червень',
+      'Липень', 'Серпень', 'Вересень', 'Жовтень', 'Листопад', 'Грудень'
+    ];
+    const idx = parseInt(m, 10) - 1;
+    return `${names[idx] || m} ${y}`;
   }
 
   function formatExcelSerial(val) {
@@ -3147,15 +3247,24 @@
   function aggregateConsultations(consultations) {
     const list = Array.isArray(consultations) ? consultations : [];
     if (!list.length) {
-      return { count: 0, avgPct: null, zeroedCount: 0, closeYes: 0, closeTotal: 0, blocks: {}, topFails: [] };
+      return {
+        count: 0, avgPct: null, zeroedCount: 0, closeYes: 0, closeTotal: 0,
+        avgNeedScore: null, standaloneCount: 0, meetingCount: 0,
+        blocks: {}, topFails: [], scenarioStats: []
+      };
     }
     let sumPct = 0;
     let zeroedCount = 0;
     let closeYes = 0;
     let closeTotal = 0;
+    let needSum = 0;
+    let needCount = 0;
+    let standaloneCount = 0;
+    let meetingCount = 0;
     const blockAcc = {};
     AUDIT_BLOCKS.forEach(b => { blockAcc[b.id] = { sum: 0, n: 0, pct: null }; });
     const failMap = {};
+    const scenMap = {};
 
     list.forEach(c => {
       const ev = evaluateConsultation(c);
@@ -3163,6 +3272,17 @@
       if (ev.zeroed) zeroedCount++;
       if (c.triedToClose === 'yes') { closeYes++; closeTotal++; }
       else if (c.triedToClose === 'no') { closeTotal++; }
+      if (c.needScore !== undefined && c.needScore !== null && c.needScore !== '' && Number.isFinite(Number(c.needScore))) {
+        needSum += Number(c.needScore);
+        needCount++;
+      }
+      if (c.sourceType === 'standalone') standaloneCount++;
+      else if (c.sourceType === 'meeting') meetingCount++;
+
+      const sk = ev.scenario.code || c.scenario || 'S2D';
+      if (!scenMap[sk]) scenMap[sk] = { code: sk, short: ev.scenario.short, name: ev.scenario.name, count: 0, sumPct: 0 };
+      scenMap[sk].count += 1;
+      scenMap[sk].sumPct += ev.pct;
 
       AUDIT_BLOCKS.forEach(b => {
         if (ev.blocks[b.id].pct !== null) {
@@ -3182,6 +3302,9 @@
     });
 
     const topFails = Object.values(failMap).sort((a, b) => b.count - a.count);
+    const scenarioStats = Object.values(scenMap)
+      .map(s => ({ ...s, avgPct: Math.round((s.sumPct / s.count) * 10) / 10 }))
+      .sort((a, b) => b.count - a.count);
 
     return {
       count: list.length,
@@ -3189,8 +3312,12 @@
       zeroedCount,
       closeYes,
       closeTotal,
+      avgNeedScore: needCount ? Math.round((needSum / needCount) * 10) / 10 : null,
+      standaloneCount,
+      meetingCount,
       blocks: blockAcc,
-      topFails
+      topFails,
+      scenarioStats
     };
   }
 
@@ -3331,6 +3458,25 @@
             }
           ]
         }
+      ],
+      standaloneAudits: [
+        {
+          id: 'sa_demo_1',
+          storeId: s3,
+          employeeId: e4,
+          date: todayStr(),
+          scenario: 'S2',
+          answers: (() => {
+            const a = makeDefaultAnswers('S2', 'yes');
+            a.gm_promo_s2 = 'no';
+            return a;
+          })(),
+          needScore: 8,
+          firstTariff: 'contract_first',
+          triedToClose: 'yes',
+          clientObjection: 'Дорого',
+          comment: 'Добре виявила потребу та першою запропонувала контракт. Забула озвучити знижку на контракт на 6 міс. / Тарифні канікули.'
+        }
       ]
     };
   }
@@ -3348,11 +3494,13 @@
         ...m,
         consultations: Array.isArray(m.consultations) ? m.consultations : []
       })) : [];
+      const standaloneAudits = Array.isArray(parsed.standaloneAudits) ? parsed.standaloneAudits : [];
       return {
         stores: Array.isArray(parsed.stores) ? parsed.stores : [],
         employees: Array.isArray(parsed.employees) ? parsed.employees : [],
         topics: Array.isArray(parsed.topics) ? parsed.topics : [],
-        meetings
+        meetings,
+        standaloneAudits
       };
     } catch (e) {
       return createDemoData();
@@ -3396,6 +3544,11 @@
     meetingSearch: '',
     meetingStatusFilter: 'all',
     auditEmployeeId: 'all',
+    auditPeriodType: 'all', // all | day | month
+    auditPeriodDay: todayStr(),
+    auditPeriodMonth: currentMonthStr(),
+    auditSourceFilter: 'all', // all | standalone | meeting
+    draftAuditReport: null,
     topicEmployeeId: 'all',
     topicProgressFilter: 'all',
     topicCategoryFilter: 'all',
@@ -3440,6 +3593,50 @@
   function getEmployee(id) { return state.data.employees.find(e => e.id === id); }
   function getTopic(id) { return state.data.topics.find(t => t.id === id); }
   function getMeeting(id) { return state.data.meetings.find(m => m.id === id); }
+  function getStandaloneAudit(id) {
+    if (!Array.isArray(state.data.standaloneAudits)) state.data.standaloneAudits = [];
+    return state.data.standaloneAudits.find(a => a.id === id);
+  }
+
+  // Unified consultation records combining both meeting-embedded & standalone audits
+  function getAllConsultationRecords(opts = {}) {
+    const out = [];
+    (state.data.meetings || []).forEach(m => {
+      (m.consultations || []).forEach((c, idx) => {
+        out.push({
+          ...c,
+          sourceType: 'meeting',
+          meetingId: m.id,
+          auditId: null,
+          indexInMeeting: idx,
+          storeId: m.storeId,
+          employeeId: m.employeeId,
+          date: m.date || ''
+        });
+      });
+    });
+    (state.data.standaloneAudits || []).forEach(a => {
+      out.push({
+        ...a,
+        sourceType: 'standalone',
+        meetingId: null,
+        auditId: a.id,
+        indexInMeeting: null,
+        storeId: a.storeId,
+        employeeId: a.employeeId,
+        date: a.date || ''
+      });
+    });
+
+    return out.filter(rec => {
+      if (opts.storeId && opts.storeId !== 'all' && rec.storeId !== opts.storeId) return false;
+      if (opts.employeeId && opts.employeeId !== 'all' && rec.employeeId !== opts.employeeId) return false;
+      if (opts.sourceFilter && opts.sourceFilter !== 'all' && rec.sourceType !== opts.sourceFilter) return false;
+      if (opts.periodType === 'day' && opts.periodValue && rec.date !== opts.periodValue) return false;
+      if (opts.periodType === 'month' && opts.periodValue && String(rec.date || '').slice(0, 7) !== opts.periodValue) return false;
+      return true;
+    }).sort((a, b) => (b.date || '').localeCompare(a.date || '') || String(b.createdAt || b.id || '').localeCompare(String(a.createdAt || a.id || '')));
+  }
 
   function getStoreExcelBundle(store) {
     if (!state.excel || !store) return null;
@@ -3511,13 +3708,7 @@
   }
 
   function getEmployeeConsultations(employeeId) {
-    const all = [];
-    state.data.meetings.forEach(m => {
-      if (m.employeeId === employeeId && Array.isArray(m.consultations)) {
-        m.consultations.forEach(c => all.push(c));
-      }
-    });
-    return all;
+    return getAllConsultationRecords({ employeeId });
   }
 
   function getEmployeeStats(employeeId) {
@@ -3547,9 +3738,7 @@
     const avgPct = emps.length
       ? Math.round(emps.reduce((s, e) => s + getEmployeeStats(e.id).pct, 0) / emps.length)
       : 0;
-    const allConsults = [];
-    meetings.forEach(m => (m.consultations || []).forEach(c => allConsults.push(c)));
-    const audit = aggregateConsultations(allConsults);
+    const audit = aggregateConsultations(getAllConsultationRecords({ storeId }));
     return { empCount: emps.length, meetingsCount: meetings.length, totalMins, avgPct, audit };
   }
 
@@ -3762,7 +3951,12 @@
       main.innerHTML = renderMeetingsTab();
     } else if (state.tab === 'audit') {
       titleEl.textContent = 'Оцінка консультацій';
-      actionWrap.innerHTML = `<button class="header-action-btn" type="button" onclick="openQuickAuditLauncher()">${ICONS.plus} Оцінити</button>`;
+      actionWrap.innerHTML = `
+        <div class="header-right">
+          <button class="header-icon-btn" type="button" title="PDF-звіт по оцінках" onclick="openAuditPdfReportModal()">${ICONS.download}</button>
+          <button class="header-action-btn" type="button" onclick="openQuickAuditLauncher()">${ICONS.plus} Оцінити</button>
+        </div>
+      `;
       main.innerHTML = renderAuditTab();
     } else if (state.tab === 'stores') {
       if (state.activeStoreDetailId && getStore(state.activeStoreDetailId)) {
@@ -4242,6 +4436,26 @@
     render();
   };
 
+  window.setAuditPeriodType = function(type) {
+    state.auditPeriodType = type;
+    render();
+  };
+
+  window.setAuditPeriodDay = function(val) {
+    state.auditPeriodDay = val || todayStr();
+    render();
+  };
+
+  window.setAuditPeriodMonth = function(val) {
+    state.auditPeriodMonth = val || currentMonthStr();
+    render();
+  };
+
+  window.setAuditSourceFilter = function(src) {
+    state.auditSourceFilter = src;
+    render();
+  };
+
   function renderBlockBarsHtml(blocksObj) {
     return AUDIT_BLOCKS.map(b => {
       const val = blocksObj[b.id]?.pct;
@@ -4270,19 +4484,57 @@
       return `<option value="${esc(e.id)}" ${state.auditEmployeeId === e.id ? 'selected' : ''}>${esc(e.name)}${esc(stName)}</option>`;
     }).join('');
 
-    const filteredMeetings = state.data.meetings.filter(m => {
-      if (state.selectedStoreId !== 'all' && m.storeId !== state.selectedStoreId) return false;
-      if (state.auditEmployeeId !== 'all' && m.employeeId !== state.auditEmployeeId) return false;
-      return true;
-    }).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+    const periodValue = state.auditPeriodType === 'day'
+      ? state.auditPeriodDay
+      : (state.auditPeriodType === 'month' ? state.auditPeriodMonth : null);
 
-    const allConsults = [];
-    filteredMeetings.forEach(m => (m.consultations || []).forEach(c => allConsults.push(c)));
+    const allConsults = getAllConsultationRecords({
+      storeId: state.selectedStoreId,
+      employeeId: state.auditEmployeeId,
+      sourceFilter: state.auditSourceFilter,
+      periodType: state.auditPeriodType,
+      periodValue
+    });
+
     const agg = aggregateConsultations(allConsults);
-    const meetingsWithAudit = filteredMeetings.filter(m => (m.consultations || []).length > 0);
     const closePct = agg.closeTotal ? Math.round((agg.closeYes / agg.closeTotal) * 100) : null;
 
-    const sessionsHtml = meetingsWithAudit.length ? meetingsWithAudit.map(m => {
+    // Separate standalone audits & meeting-embedded sessions for clean display
+    const standaloneList = allConsults.filter(r => r.sourceType === 'standalone');
+
+    const meetingIdsWithMatch = new Set(
+      allConsults.filter(r => r.sourceType === 'meeting' && r.meetingId).map(r => r.meetingId)
+    );
+    const meetingsWithAudit = state.data.meetings
+      .filter(m => meetingIdsWithMatch.has(m.id))
+      .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+
+    const standaloneHtml = standaloneList.map(rec => {
+      const emp = getEmployee(rec.employeeId);
+      const store = getStore(rec.storeId);
+      const ev = evaluateConsultation(rec);
+      return `
+        <div class="card" onclick="openStandaloneConsultationForm('${esc(rec.auditId)}')">
+          <div class="card-top">
+            <div>
+              <h3 class="card-title">${esc(emp ? emp.name : 'Співробітник')}</h3>
+              <div class="card-sub">${formatDate(rec.date)} • ${esc(store ? store.name : '')}</div>
+            </div>
+            <span class="badge ${ev.zeroed ? 'badge-red' : scoreBadgeClass(ev.pct)}">${ev.zeroed ? '0% Обнул.' : ev.pct + '%'}</span>
+          </div>
+          <div class="meta-row">
+            <span class="badge badge-purple">Окрема</span>
+            <span class="badge badge-blue">${esc(ev.scenario.short)}</span>
+            ${rec.needScore ? `<span class="badge badge-gray">Потреба: ${rec.needScore}/10</span>` : ''}
+            ${ev.failed[0]
+              ? `<span class="badge badge-orange">Зона росту: ${esc(ev.failed[0].title.slice(0, 30))}${ev.failed[0].title.length > 30 ? '…' : ''}</span>`
+              : '<span class="badge badge-green">Без провалів</span>'}
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    const sessionsHtml = meetingsWithAudit.map(m => {
       const emp = getEmployee(m.employeeId);
       const store = getStore(m.storeId);
       const ma = aggregateConsultations(m.consultations);
@@ -4296,19 +4548,32 @@
             <span class="badge ${scoreBadgeClass(ma.avgPct)}">${ma.avgPct}%</span>
           </div>
           <div class="meta-row">
+            <span class="badge badge-gray">Зустріч</span>
             <span class="badge badge-blue">Оцінено: ${ma.count} з ${MAX_CONSULTATIONS}</span>
             ${ma.zeroedCount ? `<span class="badge badge-red">Обнулено: ${ma.zeroedCount}</span>` : ''}
-            ${ma.topFails[0] ? `<span class="badge badge-orange">Зона росту: ${esc(ma.topFails[0].title.slice(0, 34))}${ma.topFails[0].title.length > 34 ? '…' : ''}</span>` : '<span class="badge badge-green">Без провалів</span>'}
+            ${ma.topFails[0] ? `<span class="badge badge-orange">Зона росту: ${esc(ma.topFails[0].title.slice(0, 30))}${ma.topFails[0].title.length > 30 ? '…' : ''}</span>` : '<span class="badge badge-green">Без провалів</span>'}
           </div>
         </div>
       `;
-    }).join('') : `
-      <div class="empty-state">
-        <h3>Оцінених консультацій ще немає</h3>
-        <p>Натисніть «Оцінити», щоб обрати зустріч (або створити нову) та оцінити до 10 консультацій співробітника за стандартами.</p>
-        <button class="btn btn-primary btn-sm" type="button" onclick="openQuickAuditLauncher()">${ICONS.plus} Почати оцінювання</button>
-      </div>
-    `;
+    }).join('');
+
+    let listsContent = '';
+    if (!standaloneList.length && !meetingsWithAudit.length) {
+      listsContent = `
+        <div class="empty-state">
+          <h3>Оцінених консультацій не знайдено</h3>
+          <p>Проведіть <strong>окрему оцінку</strong> консультації або оцініть співробітника всередині зустрічі (або змініть фільтр періоду).</p>
+          <button class="btn btn-primary btn-sm" type="button" onclick="openStandaloneConsultationForm()">${ICONS.plus} Окрема оцінка</button>
+        </div>
+      `;
+    } else {
+      if (standaloneList.length) {
+        listsContent += `<div class="audit-section-label">Окремі оцінки (${standaloneList.length})</div><div class="card-list">${standaloneHtml}</div>`;
+      }
+      if (meetingsWithAudit.length) {
+        listsContent += `<div class="audit-section-label">Сесії у зустрічах (${meetingsWithAudit.length})</div><div class="card-list">${sessionsHtml}</div>`;
+      }
+    }
 
     return `
       ${renderStoreFilterBar()}
@@ -4320,10 +4585,37 @@
         </select>
       </div>
 
+      <div class="pills-scroll" style="margin-bottom:8px;">
+        <button type="button" class="pill ${state.auditPeriodType === 'all' ? 'active' : ''}" onclick="setAuditPeriodType('all')">Усі дати</button>
+        <button type="button" class="pill ${state.auditPeriodType === 'day' ? 'active' : ''}" onclick="setAuditPeriodType('day')">День</button>
+        <button type="button" class="pill ${state.auditPeriodType === 'month' ? 'active' : ''}" onclick="setAuditPeriodType('month')">Місяць</button>
+        <button type="button" class="pill ${state.auditSourceFilter === 'standalone' ? 'active' : ''}" onclick="setAuditSourceFilter('${state.auditSourceFilter === 'standalone' ? 'all' : 'standalone'}')">Тільки окремі</button>
+        <button type="button" class="pill ${state.auditSourceFilter === 'meeting' ? 'active' : ''}" onclick="setAuditSourceFilter('${state.auditSourceFilter === 'meeting' ? 'all' : 'meeting'}')">Тільки у зустрічах</button>
+      </div>
+
+      ${state.auditPeriodType === 'day' ? `
+        <div class="period-inline-bar">
+          <span class="store-bar-icon">${ICONS.calendar}</span>
+          <input type="date" value="${esc(state.auditPeriodDay)}" onchange="setAuditPeriodDay(this.value)" />
+        </div>
+      ` : ''}
+
+      ${state.auditPeriodType === 'month' ? `
+        <div class="period-inline-bar">
+          <span class="store-bar-icon">${ICONS.calendar}</span>
+          <input type="month" value="${esc(state.auditPeriodMonth)}" onchange="setAuditPeriodMonth(this.value)" />
+        </div>
+      ` : ''}
+
+      <div class="audit-actions-bar">
+        <button type="button" class="btn btn-primary btn-sm" onclick="openStandaloneConsultationForm()">${ICONS.plus} Окрема оцінка</button>
+        <button type="button" class="btn btn-soft btn-sm" onclick="openAuditPdfReportModal()">${ICONS.download} PDF-звіт (день / міс.)</button>
+      </div>
+
       <div class="stats-row">
         <div class="stat-card">
           <div class="stat-val">${agg.count}</div>
-          <div class="stat-label">Оцінено конс.</div>
+          <div class="stat-label">Оцінено (${agg.standaloneCount} окр. / ${agg.meetingCount} зуст.)</div>
         </div>
         <div class="stat-card">
           <div class="stat-val ${agg.count ? 'score-' + scoreTone(agg.avgPct) : ''}">${agg.count ? agg.avgPct + '%' : '—'}</div>
@@ -4359,10 +4651,7 @@
         ` : ''}
       ` : ''}
 
-      <div style="font-size:13px;font-weight:700;text-transform:uppercase;color:var(--text-secondary);margin:0 0 8px 4px;">
-        Сесії оцінювання (до 10 конс. на зустріч)
-      </div>
-      <div class="card-list">${sessionsHtml}</div>
+      ${listsContent}
     `;
   }
 
@@ -4386,17 +4675,18 @@
           <div class="card-sub">${formatDate(m.date)} • ${esc(store ? store.name : '')}</div>
         </div>
       `;
-    }).join('') : `<div style="font-size:13px;color:var(--text-secondary);">Зустрічей ще немає — створіть нову зустріч нижче.</div>`;
+    }).join('') : `<div style="font-size:13px;color:var(--text-secondary);">Зустрічей ще немає — ви можете провести окрему оцінку вище або створити нову зустріч нижче.</div>`;
 
     const html = `
-      <div class="detail-block">
-        <div class="detail-label">Нова сесія оцінювання</div>
-        <p style="font-size:13px;color:var(--text-secondary);margin:0 0 12px;">Створіть нову зустріч із співробітником і одразу переходьте до оцінювання консультації №1.</p>
-        <button type="button" class="btn btn-primary btn-block" onclick="openQuickNewMeetingForAudit()">${ICONS.plus} Нова зустріч + Оцінити №1</button>
+      <div class="detail-block" style="border:1px solid var(--primary);">
+        <div class="detail-label" style="color:var(--primary);">Швидко — без створення зустрічі</div>
+        <p style="font-size:13px;color:var(--text-secondary);margin:0 0 12px;">Оберіть магазин, співробітника та дату й одразу заповніть анкету оцінки консультації.</p>
+        <button type="button" class="btn btn-primary btn-block" onclick="openStandaloneConsultationForm()">${ICONS.award} Окрема оцінка консультації</button>
       </div>
       <div class="detail-block">
-        <div class="detail-label">Або додати консультацію до існуючої зустрічі</div>
-        <div class="card-list" style="margin-top:8px;">${listHtml}</div>
+        <div class="detail-label">У межах зустрічі</div>
+        <button type="button" class="btn btn-soft btn-block" style="margin-bottom:10px;" onclick="openQuickNewMeetingForAudit()">${ICONS.plus} Нова зустріч + Оцінити №1</button>
+        <div class="card-list" style="margin-top:4px;">${listHtml}</div>
       </div>
     `;
     openModal('Почати оцінювання', html);
@@ -5093,7 +5383,7 @@
 
   function renderSettingsTab() {
     const totalMins = state.data.meetings.reduce((s, m) => s + (Number(m.duration) || 0), 0);
-    const totalConsults = state.data.meetings.reduce((s, m) => s + (m.consultations?.length || 0), 0);
+    const totalConsults = getAllConsultationRecords().length;
 
     return `
       <div class="stats-row" style="grid-template-columns:repeat(3,1fr);">
@@ -5251,6 +5541,7 @@
     state.draftConsult = null;
     state.pendingExcel = null;
     state.pendingSupervisorList = null;
+    state.draftAuditReport = null;
     state.modalBackCallback = null;
   };
 
@@ -5341,6 +5632,9 @@
               Усі оцінені консультації виконані на 100%!
             </div>
           `}
+          <button type="button" class="btn btn-secondary btn-sm btn-block" style="margin-top:8px;" onclick="openAuditPdfReportModal({ scope: 'employee', storeId: '${esc(m.storeId)}', employeeId: '${esc(m.employeeId)}', period: 'day', day: '${esc(m.date || todayStr())}' })">
+            ${ICONS.download} PDF-звіт по оцінках за ${formatDate(m.date)}
+          </button>
         ` : `
           <div style="font-size:13px;color:var(--text-secondary);">
             Натисніть <strong>«+ №1»</strong>, щоб оцінити першу консультацію за стандартами (S1–S4). На одній зустрічі доступно до 10 консультацій.
@@ -5471,7 +5765,7 @@
     });
   };
 
-  // ================= CONSULTATION EVALUATION FORM =================
+  // ================= CONSULTATION EVALUATION FORM (MEETING + STANDALONE) =================
   window.openConsultationForm = function(meetingId, consultIndex = null) {
     const m = getMeeting(meetingId);
     if (!m) return;
@@ -5500,8 +5794,92 @@
       };
     }
 
-    state.draftConsult = { meetingId, index: consultIndex, data: draftData };
+    state.draftConsult = { mode: 'meeting', meetingId, auditId: null, index: consultIndex, data: draftData };
     renderConsultationFormModal();
+  };
+
+  window.openStandaloneConsultationForm = function(auditId = null, prefillStoreId = null, prefillEmpId = null, prefillDate = null) {
+    if (!Array.isArray(state.data.standaloneAudits)) state.data.standaloneAudits = [];
+
+    if (auditId) {
+      const existing = getStandaloneAudit(auditId);
+      if (!existing) return;
+      state.draftConsult = {
+        mode: 'standalone',
+        meetingId: null,
+        auditId: existing.id,
+        storeId: existing.storeId || '',
+        employeeId: existing.employeeId || '',
+        date: existing.date || todayStr(),
+        index: null,
+        data: {
+          id: existing.id,
+          scenario: SCENARIOS[existing.scenario] ? existing.scenario : 'S2D',
+          answers: JSON.parse(JSON.stringify(existing.answers || makeDefaultAnswers('S2D', 'yes'))),
+          needScore: existing.needScore ?? 9,
+          firstTariff: existing.firstTariff || 'contract_first',
+          triedToClose: existing.triedToClose || 'yes',
+          clientObjection: existing.clientObjection || '',
+          comment: existing.comment || '',
+          createdAt: existing.createdAt || new Date().toISOString()
+        }
+      };
+    } else {
+      if (!state.data.stores.length) {
+        showToast('Спочатку додайте хоча б один магазин');
+        return;
+      }
+      let defaultStoreId = prefillStoreId || (state.selectedStoreId !== 'all' ? state.selectedStoreId : (state.data.stores[0]?.id || ''));
+      if (prefillEmpId) {
+        const pe = getEmployee(prefillEmpId);
+        if (pe) defaultStoreId = pe.storeId;
+      } else if (state.auditEmployeeId !== 'all' && getEmployee(state.auditEmployeeId)) {
+        defaultStoreId = getEmployee(state.auditEmployeeId).storeId;
+      }
+      if (!getStore(defaultStoreId)) defaultStoreId = state.data.stores[0].id;
+
+      const storeEmps = state.data.employees.filter(e => e.storeId === defaultStoreId);
+      let defaultEmpId = prefillEmpId || (state.auditEmployeeId !== 'all' ? state.auditEmployeeId : '');
+      if (!storeEmps.some(e => e.id === defaultEmpId)) {
+        defaultEmpId = storeEmps[0]?.id || '';
+      }
+      const defaultDate = prefillDate || (state.auditPeriodType === 'day' && state.auditPeriodDay ? state.auditPeriodDay : todayStr());
+      const lastStandalone = state.data.standaloneAudits[0];
+      const scen = lastStandalone && SCENARIOS[lastStandalone.scenario] ? lastStandalone.scenario : 'S2D';
+
+      state.draftConsult = {
+        mode: 'standalone',
+        meetingId: null,
+        auditId: null,
+        storeId: defaultStoreId,
+        employeeId: defaultEmpId,
+        date: defaultDate,
+        index: null,
+        data: {
+          id: uid('sa'),
+          scenario: scen,
+          answers: makeDefaultAnswers(scen, 'yes'),
+          needScore: 9,
+          firstTariff: 'contract_first',
+          triedToClose: 'yes',
+          clientObjection: '',
+          comment: '',
+          createdAt: new Date().toISOString()
+        }
+      };
+    }
+
+    renderConsultationFormModal();
+  };
+
+  window.onStandaloneAuditStoreChange = function(newStoreId) {
+    syncDraftConsultTexts();
+    const dc = state.draftConsult;
+    if (!dc) return;
+    dc.storeId = newStoreId;
+    const emps = state.data.employees.filter(e => e.storeId === newStoreId);
+    dc.employeeId = emps[0]?.id || '';
+    renderConsultationFormModal(true);
   };
 
   function syncDraftConsultTexts() {
@@ -5513,6 +5891,14 @@
     if (objEl) dc.data.clientObjection = objEl.value;
     if (comEl) dc.data.comment = comEl.value;
     if (ftEl) dc.data.firstTariff = ftEl.value;
+    if (dc.mode === 'standalone') {
+      const stEl = document.getElementById('cf_store');
+      const emEl = document.getElementById('cf_emp');
+      const dtEl = document.getElementById('cf_date');
+      if (stEl) dc.storeId = stEl.value;
+      if (emEl) dc.employeeId = emEl.value;
+      if (dtEl) dc.date = dtEl.value;
+    }
   }
 
   window.setConsultScenario = function(scenKey) {
@@ -5562,17 +5948,47 @@
   function renderConsultationFormModal(preserveScroll = false) {
     const dc = state.draftConsult;
     if (!dc) return;
-    const m = getMeeting(dc.meetingId);
-    if (!m) return;
+    const isStandalone = dc.mode === 'standalone';
+    const m = isStandalone ? null : getMeeting(dc.meetingId);
+    if (!isStandalone && !m) return;
 
     const modalBody = document.getElementById('modalBody');
     const prevScroll = preserveScroll ? modalBody.scrollTop : 0;
 
-    const num = dc.index !== null ? (dc.index + 1) : ((m.consultations?.length || 0) + 1);
-    const emp = getEmployee(m.employeeId);
+    const num = isStandalone ? null : (dc.index !== null ? (dc.index + 1) : ((m.consultations?.length || 0) + 1));
+    const emp = isStandalone ? getEmployee(dc.employeeId) : getEmployee(m.employeeId);
     const sc = SCENARIOS[dc.data.scenario] || SCENARIOS.S2D;
     const ev = evaluateConsultation(dc.data);
     const tone = scoreTone(ev.pct);
+
+    let standaloneParticipantHtml = '';
+    if (isStandalone) {
+      const storeOptions = state.data.stores.map(s =>
+        `<option value="${esc(s.id)}" ${dc.storeId === s.id ? 'selected' : ''}>${esc(s.name)}</option>`
+      ).join('');
+      const storeEmps = state.data.employees.filter(e => e.storeId === dc.storeId);
+      const empOptions = storeEmps.length
+        ? storeEmps.map(e => `<option value="${esc(e.id)}" ${dc.employeeId === e.id ? 'selected' : ''}>${esc(e.name)}${e.role ? ' — ' + esc(e.role) : ''}</option>`).join('')
+        : `<option value="">Немає співробітників у магазині</option>`;
+
+      standaloneParticipantHtml = `
+        <div class="form-section">
+          <div class="form-section-title">Учасник та дата оцінки</div>
+          <div class="field">
+            <label for="cf_store">Магазин *</label>
+            <select id="cf_store" onchange="onStandaloneAuditStoreChange(this.value)">${storeOptions}</select>
+          </div>
+          <div class="field">
+            <label for="cf_emp">Співробітник *</label>
+            <select id="cf_emp">${empOptions}</select>
+          </div>
+          <div class="field">
+            <label for="cf_date">Дата консультації *</label>
+            <input id="cf_date" type="date" value="${esc(dc.date || todayStr())}" />
+          </div>
+        </div>
+      `;
+    }
 
     const scenPillsHtml = Object.keys(SCENARIOS).map(k => `
       <button type="button" class="pill ${dc.data.scenario === k ? 'active' : ''}" onclick="setConsultScenario('${k}')">
@@ -5613,13 +6029,19 @@
       `;
     }).join('');
 
-    const canSaveAndNext = (dc.index === null && (m.consultations.length + 1) < MAX_CONSULTATIONS)
-      || (dc.index !== null && (dc.index + 1) < MAX_CONSULTATIONS && dc.index === m.consultations.length - 1);
+    const canSaveAndNext = isStandalone
+      ? true
+      : ((dc.index === null && (m.consultations.length + 1) < MAX_CONSULTATIONS)
+        || (dc.index !== null && (dc.index + 1) < MAX_CONSULTATIONS && dc.index === m.consultations.length - 1));
+
+    const bannerLine = isStandalone
+      ? `Окрема оцінка${emp ? ' • ' + esc(emp.name) : ''} • ${formatDate(dc.date)}`
+      : `${esc(emp ? emp.name : '')} • Консультація №${num} з ${MAX_CONSULTATIONS}`;
 
     const html = `
       <div class="score-banner">
         <div>
-          <div style="font-size:12px;font-weight:700;color:var(--text-secondary);">${esc(emp ? emp.name : '')} • Консультація №${num} з ${MAX_CONSULTATIONS}</div>
+          <div style="font-size:12px;font-weight:700;color:var(--text-secondary);">${bannerLine}</div>
           <div style="font-size:12px;color:var(--text-tertiary);">${esc(sc.name)}</div>
         </div>
         <div style="text-align:right;">
@@ -5633,6 +6055,8 @@
           ОБНУЛЕННЯ АНКЕТИ (0%): порушено єдине мовне правило обслуговування клієнтів українською мовою.
         </div>
       ` : ''}
+
+      ${standaloneParticipantHtml}
 
       <div class="form-section">
         <div class="form-section-title">
@@ -5689,23 +6113,33 @@
       </div>
 
       <button type="button" class="btn btn-primary btn-block" onclick="saveConsultationForm(false)">
-        Зберегти консультацію №${num}
+        ${isStandalone ? (dc.auditId ? 'Зберегти зміни' : 'Зберегти оцінку') : `Зберегти консультацію №${num}`}
       </button>
 
       ${canSaveAndNext ? `
         <button type="button" class="btn btn-green btn-block" style="margin-top:8px;" onclick="saveConsultationForm(true)">
-          ${ICONS.plus} Зберегти та оцінити №${num + 1} з ${MAX_CONSULTATIONS}
+          ${ICONS.plus} ${isStandalone ? 'Зберегти та оцінити ще одну' : `Зберегти та оцінити №${num + 1} з ${MAX_CONSULTATIONS}`}
         </button>
       ` : ''}
 
-      ${dc.index !== null ? `
+      ${isStandalone && dc.auditId ? `
+        <button type="button" class="btn btn-danger-soft btn-block" style="margin-top:10px;" onclick="deleteStandaloneAudit('${esc(dc.auditId)}')">
+          ${ICONS.trash} Видалити цю оцінку
+        </button>
+      ` : ''}
+
+      ${!isStandalone && dc.index !== null ? `
         <button type="button" class="btn btn-danger-soft btn-block" style="margin-top:10px;" onclick="deleteConsultation('${esc(m.id)}', ${dc.index})">
           ${ICONS.trash} Видалити консультацію №${num}
         </button>
       ` : ''}
     `;
 
-    openModal(`Анкета №${num} з ${MAX_CONSULTATIONS}`, html, () => openMeetingDetail(m.id));
+    const modalTitle = isStandalone
+      ? (dc.auditId ? 'Редагувати окрему оцінку' : 'Окрема оцінка консультації')
+      : `Анкета №${num} з ${MAX_CONSULTATIONS}`;
+
+    openModal(modalTitle, html, isStandalone ? null : () => openMeetingDetail(m.id));
     if (preserveScroll) {
       document.getElementById('modalBody').scrollTop = prevScroll;
     }
@@ -5715,6 +6149,53 @@
     syncDraftConsultTexts();
     const dc = state.draftConsult;
     if (!dc) return;
+
+    if (dc.mode === 'standalone') {
+      if (!dc.storeId) { showToast('Оберіть магазин'); return; }
+      if (!dc.employeeId) { showToast('Оберіть співробітника'); return; }
+      if (!dc.date) { showToast('Вкажіть дату'); return; }
+      if (!Array.isArray(state.data.standaloneAudits)) state.data.standaloneAudits = [];
+
+      const record = {
+        id: dc.auditId || dc.data.id || uid('sa'),
+        storeId: dc.storeId,
+        employeeId: dc.employeeId,
+        date: dc.date,
+        scenario: dc.data.scenario,
+        answers: { ...dc.data.answers },
+        needScore: Number(dc.data.needScore) || 9,
+        firstTariff: SCENARIOS[dc.data.scenario]?.hasFirstTariff ? (dc.data.firstTariff || 'contract_first') : '',
+        triedToClose: dc.data.triedToClose || 'yes',
+        clientObjection: (dc.data.clientObjection || '').trim(),
+        comment: (dc.data.comment || '').trim(),
+        createdAt: dc.data.createdAt || new Date().toISOString()
+      };
+
+      const savedStoreId = record.storeId;
+      const savedEmpId = record.employeeId;
+      const savedDate = record.date;
+
+      if (dc.auditId) {
+        const idx = state.data.standaloneAudits.findIndex(x => x.id === dc.auditId);
+        if (idx >= 0) state.data.standaloneAudits[idx] = record;
+        else state.data.standaloneAudits.unshift(record);
+      } else {
+        state.data.standaloneAudits.unshift(record);
+      }
+
+      saveData();
+      render();
+      const ev = evaluateConsultation(record);
+      showToast(`Оцінку збережено (${ev.pct}%)`);
+
+      if (openNext) {
+        openStandaloneConsultationForm(null, savedStoreId, savedEmpId, savedDate);
+      } else {
+        closeModal();
+      }
+      return;
+    }
+
     const m = getMeeting(dc.meetingId);
     if (!m) return;
     if (!Array.isArray(m.consultations)) m.consultations = [];
@@ -5750,6 +6231,18 @@
     } else {
       openMeetingDetail(m.id);
     }
+  };
+
+  window.deleteStandaloneAudit = function(auditId) {
+    openConfirmModal('Видалити окрему оцінку?', 'Цю анкету буде видалено безповоротно.', () => {
+      if (Array.isArray(state.data.standaloneAudits)) {
+        state.data.standaloneAudits = state.data.standaloneAudits.filter(a => a.id !== auditId);
+      }
+      saveData();
+      closeModal();
+      render();
+      showToast('Оцінку видалено');
+    });
   };
 
   window.deleteConsultation = function(meetingId, idx) {
@@ -6133,6 +6626,9 @@
         state.data.stores = state.data.stores.filter(s => s.id !== storeId);
         state.data.employees = state.data.employees.filter(e => e.storeId !== storeId);
         state.data.meetings = state.data.meetings.filter(m => m.storeId !== storeId && !empIds.has(m.employeeId));
+        if (Array.isArray(state.data.standaloneAudits)) {
+          state.data.standaloneAudits = state.data.standaloneAudits.filter(a => a.storeId !== storeId && !empIds.has(a.employeeId));
+        }
         if (state.selectedStoreId === storeId) state.selectedStoreId = 'all';
         if (state.activeStoreDetailId === storeId) state.activeStoreDetailId = null;
         saveData();
@@ -6229,7 +6725,15 @@
         </div>
       ` : ''}
 
-      <button class="btn btn-primary btn-block" style="margin-bottom:12px;" type="button" onclick="openMeetingForm(null, '${esc(emp.storeId)}', '${esc(emp.id)}')">
+      <div class="audit-actions-bar" style="margin-bottom:8px;">
+        <button class="btn btn-primary btn-sm" type="button" onclick="openStandaloneConsultationForm(null, '${esc(emp.storeId)}', '${esc(emp.id)}')">
+          ${ICONS.award} Оцінити конс.
+        </button>
+        <button class="btn btn-soft btn-sm" type="button" onclick="openAuditPdfReportModal({ scope: 'employee', storeId: '${esc(emp.storeId)}', employeeId: '${esc(emp.id)}' })">
+          ${ICONS.download} PDF оцінок
+        </button>
+      </div>
+      <button class="btn btn-secondary btn-sm btn-block" style="margin-bottom:12px;" type="button" onclick="openMeetingForm(null, '${esc(emp.storeId)}', '${esc(emp.id)}')">
         ${ICONS.plus} Нова зустріч із співробітником
       </button>
 
@@ -6244,6 +6748,32 @@
           ${remainingTopics.length ? remainingTopics.map(t => `<span class="chip">${esc(t.title)}</span>`).join('') : '<span style="font-size:13px;color:var(--green);font-weight:600;">Усі тематики пройдено!</span>'}
         </div>
       </div>
+
+      ${(() => {
+        const empStandalone = (state.data.standaloneAudits || [])
+          .filter(a => a.employeeId === emp.id)
+          .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+        if (!empStandalone.length) return '';
+        return `
+          <div class="detail-block">
+            <div class="detail-label">Окремі оцінки консультацій (${empStandalone.length})</div>
+            <div class="card-list" style="margin-top:8px;">
+              ${empStandalone.map(a => {
+                const ev = evaluateConsultation(a);
+                return `
+                  <div class="card" style="background:var(--surface-2);box-shadow:none;" onclick="openStandaloneConsultationForm('${esc(a.id)}')">
+                    <div class="card-top">
+                      <div style="font-weight:600;font-size:14px;">${formatDate(a.date)} • ${esc(ev.scenario.short)}</div>
+                      <span class="badge ${ev.zeroed ? 'badge-red' : scoreBadgeClass(ev.pct)}">${ev.zeroed ? '0% Обнул.' : ev.pct + '%'}</span>
+                    </div>
+                    ${a.comment ? `<div style="font-size:13px;margin-top:4px;color:var(--text-secondary);">${esc(a.comment)}</div>` : ''}
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </div>
+        `;
+      })()}
 
       <div class="detail-block">
         <div class="detail-label">Історія зустрічей (${meetings.length})</div>
@@ -6312,6 +6842,9 @@
     openConfirmModal('Видалити співробітника?', 'Також буде видалено історію його навчальних зустрічей та анкет.', () => {
       state.data.employees = state.data.employees.filter(e => e.id !== empId);
       state.data.meetings = state.data.meetings.filter(m => m.employeeId !== empId);
+      if (Array.isArray(state.data.standaloneAudits)) {
+        state.data.standaloneAudits = state.data.standaloneAudits.filter(a => a.employeeId !== empId);
+      }
       if (state.topicEmployeeId === empId) state.topicEmployeeId = 'all';
       if (state.auditEmployeeId === empId) state.auditEmployeeId = 'all';
       saveData();
@@ -6501,7 +7034,7 @@
 
   window.confirmClearAll = function() {
     openConfirmModal('Очистити всі дані?', 'Усі магазини, співробітники, тематики, зустрічі та анкети буде видалено.', () => {
-      state.data = { stores: [], employees: [], topics: [], meetings: [] };
+      state.data = { stores: [], employees: [], topics: [], meetings: [], standaloneAudits: [] };
       state.selectedStoreId = 'all';
       state.topicEmployeeId = 'all';
       state.auditEmployeeId = 'all';
@@ -6583,6 +7116,16 @@
           <div style="font-weight:700;font-size:15px;margin-bottom:2px;">Стилізований Excel (.xlsx)</div>
           <div style="font-size:12.5px;color:var(--text-secondary);line-height:1.4;">
             4 окремі аркуші («KPI (TOTAL)», «ПЯО Команда», «PrP Проблемні», «PoP без Siebel») із кольоровим оформленням, межами, візуальними смугами прогресу та фільтрами.
+          </div>
+        </div>
+      </button>
+
+      <button type="button" class="export-option-card" onclick="openAuditPdfReportModal({ scope: 'store', storeId: '${esc(store.id)}' })">
+        <span class="export-icon-box" style="background:var(--purple-soft);color:var(--purple);">АУД</span>
+        <div style="flex:1;min-width:0;">
+          <div style="font-weight:700;font-size:15px;margin-bottom:2px;">PDF-звіт по оцінках консультацій</div>
+          <div style="font-size:12.5px;color:var(--text-secondary);line-height:1.4;">
+            Візуальний звіт по всіх співробітниках магазину або окремому співробітнику за обраний день чи місяць (графік динаміки, 7 блоків, зони росту, кожна анкета).
           </div>
         </div>
       </button>
@@ -6688,8 +7231,7 @@
       const popMiss = bundle?.popMissing || [];
       const storeEmps = state.data.employees.filter(e => e.storeId === store.id);
       const storeMeetings = state.data.meetings.filter(m => m.storeId === store.id);
-      const storeConsults = [];
-      storeMeetings.forEach(m => (m.consultations || []).forEach(c => storeConsults.push(c)));
+      const storeConsults = getAllConsultationRecords({ storeId: store.id });
       const auditAgg = aggregateConsultations(storeConsults);
 
       const W = 1240, H = 1754;
@@ -7645,6 +8187,784 @@
     }
   };
 
+
+  // ================= VISUAL AUDIT PDF REPORT (STORE / EMPLOYEE • DAY / MONTH) =================
+  window.openAuditPdfReportModal = function(prefill = null) {
+    const pf = prefill || {};
+    if (!state.data.stores.length) {
+      showToast('Спочатку додайте магазин та співробітників');
+      return;
+    }
+
+    let scope = pf.scope || (state.auditEmployeeId !== 'all' ? 'employee' : 'store');
+    let storeId = pf.storeId || (state.selectedStoreId !== 'all' ? state.selectedStoreId : '');
+    let employeeId = pf.employeeId || (state.auditEmployeeId !== 'all' ? state.auditEmployeeId : '');
+
+    if (employeeId && getEmployee(employeeId) && !pf.storeId) {
+      storeId = getEmployee(employeeId).storeId;
+    }
+    if (!getStore(storeId)) storeId = state.data.stores[0].id;
+
+    const storeEmps = state.data.employees.filter(e => e.storeId === storeId);
+    if (!storeEmps.some(e => e.id === employeeId)) {
+      employeeId = storeEmps[0]?.id || '';
+    }
+    if (scope === 'employee' && !employeeId) scope = 'store';
+
+    const period = pf.period || (state.auditPeriodType === 'day' ? 'day' : 'month');
+    const day = pf.day || (state.auditPeriodType === 'day' ? state.auditPeriodDay : todayStr());
+    const month = pf.month || (state.auditPeriodType === 'month' ? state.auditPeriodMonth : (day ? day.slice(0, 7) : currentMonthStr()));
+
+    state.draftAuditReport = { scope, storeId, employeeId, period, day, month };
+    renderAuditPdfReportModal();
+  };
+
+  window.setAuditReportField = function(field, val) {
+    const dr = state.draftAuditReport;
+    if (!dr) return;
+    dr[field] = val;
+    if (field === 'storeId') {
+      const emps = state.data.employees.filter(e => e.storeId === val);
+      dr.employeeId = emps[0]?.id || '';
+    }
+    if (field === 'scope' && val === 'employee') {
+      const emps = state.data.employees.filter(e => e.storeId === dr.storeId);
+      if (!emps.some(e => e.id === dr.employeeId)) {
+        dr.employeeId = emps[0]?.id || '';
+      }
+    }
+    renderAuditPdfReportModal();
+  };
+
+  window.jumpAuditReportPeriod = function(period, val) {
+    const dr = state.draftAuditReport;
+    if (!dr) return;
+    dr.period = period;
+    if (period === 'day') dr.day = val;
+    else dr.month = val;
+    renderAuditPdfReportModal();
+  };
+
+  function renderAuditPdfReportModal() {
+    const dr = state.draftAuditReport;
+    if (!dr) return;
+
+    const storeOptions = state.data.stores.map(s =>
+      `<option value="${esc(s.id)}" ${dr.storeId === s.id ? 'selected' : ''}>${esc(s.name)}</option>`
+    ).join('');
+
+    const storeEmps = state.data.employees.filter(e => e.storeId === dr.storeId);
+    const empOptions = storeEmps.length
+      ? storeEmps.map(e => `<option value="${esc(e.id)}" ${dr.employeeId === e.id ? 'selected' : ''}>${esc(e.name)}${e.role ? ' — ' + esc(e.role) : ''}</option>`).join('')
+      : `<option value="">Немає співробітників у магазині</option>`;
+
+    const pVal = dr.period === 'day' ? dr.day : dr.month;
+    const matched = getAllConsultationRecords({
+      storeId: dr.storeId,
+      employeeId: dr.scope === 'employee' ? dr.employeeId : 'all',
+      periodType: dr.period,
+      periodValue: pVal
+    });
+    const agg = aggregateConsultations(matched);
+    const uniqueEmps = new Set(matched.map(r => r.employeeId).filter(Boolean)).size;
+
+    // Available dates / months for quick jump if current period has no records
+    let quickChipsHtml = '';
+    if (!matched.length) {
+      const scopePool = getAllConsultationRecords({
+        storeId: dr.storeId,
+        employeeId: dr.scope === 'employee' ? dr.employeeId : 'all'
+      });
+      const vals = [...new Set(scopePool.map(r => dr.period === 'day' ? r.date : String(r.date || '').slice(0, 7)).filter(Boolean))].slice(0, 5);
+      if (vals.length) {
+        quickChipsHtml = `
+          <div style="font-size:12px;color:var(--text-secondary);margin-top:8px;">Є оцінки за:</div>
+          <div class="quick-chips">
+            ${vals.map(v => `
+              <button type="button" class="quick-chip active" onclick="jumpAuditReportPeriod('${dr.period}', '${esc(v)}')">
+                ${esc(dr.period === 'day' ? formatDate(v) : formatMonthLabel(v))}
+              </button>
+            `).join('')}
+          </div>
+        `;
+      }
+    }
+
+    const previewHtml = matched.length ? `
+      <div class="report-preview-box">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px;">
+          <strong style="font-size:14px;">Знайдено оцінок: ${agg.count}</strong>
+          <span class="badge ${scoreBadgeClass(agg.avgPct)}">Сер.: ${agg.avgPct}%</span>
+        </div>
+        <div style="font-size:12.5px;color:var(--text-secondary);line-height:1.4;">
+          Окремих: <strong>${agg.standaloneCount}</strong> • Із зустрічей: <strong>${agg.meetingCount}</strong>
+          ${dr.scope === 'store' ? ` • Оцінено співр.: <strong>${uniqueEmps} з ${storeEmps.length}</strong>` : ''}
+          ${agg.zeroedCount ? ` • <span style="color:var(--red);font-weight:700;">Обнулень: ${agg.zeroedCount}</span>` : ''}
+        </div>
+        ${dr.scope === 'store' ? `<div style="font-size:11.5px;color:var(--text-tertiary);margin-top:4px;">У таблиці звіту відобразяться всі співробітники магазину (зокрема й ті, кого не оцінювали).</div>` : ''}
+      </div>
+    ` : `
+      <div class="report-preview-box empty">
+        <div style="font-weight:700;font-size:13.5px;color:var(--orange);">За обраний період оцінок не знайдено</div>
+        <div style="font-size:12px;color:var(--text-secondary);margin-top:2px;">Оберіть інший ${dr.period === 'day' ? 'день' : 'місяць'} або інше охоплення звіту.</div>
+        ${quickChipsHtml}
+      </div>
+    `;
+
+    const html = `
+      <div class="form-section">
+        <div class="form-section-title">Охоплення звіту</div>
+        <div class="segmented-2">
+          <button type="button" class="seg-btn ${dr.scope === 'store' ? 'active-blue' : ''}" onclick="setAuditReportField('scope', 'store')">По магазину (всі)</button>
+          <button type="button" class="seg-btn ${dr.scope === 'employee' ? 'active-blue' : ''}" onclick="setAuditReportField('scope', 'employee')">По співробітнику</button>
+        </div>
+        <div class="field" style="margin-top:12px;">
+          <label for="ar_store">Магазин</label>
+          <select id="ar_store" onchange="setAuditReportField('storeId', this.value)">${storeOptions}</select>
+        </div>
+        ${dr.scope === 'employee' ? `
+          <div class="field">
+            <label for="ar_emp">Співробітник</label>
+            <select id="ar_emp" onchange="setAuditReportField('employeeId', this.value)">${empOptions}</select>
+          </div>
+        ` : ''}
+      </div>
+
+      <div class="form-section">
+        <div class="form-section-title">Період</div>
+        <div class="segmented-2">
+          <button type="button" class="seg-btn ${dr.period === 'day' ? 'active-blue' : ''}" onclick="setAuditReportField('period', 'day')">За день</button>
+          <button type="button" class="seg-btn ${dr.period === 'month' ? 'active-blue' : ''}" onclick="setAuditReportField('period', 'month')">За місяць</button>
+        </div>
+        <div class="field" style="margin-top:12px;">
+          ${dr.period === 'day'
+            ? `<label for="ar_day">Оберіть день</label><input id="ar_day" type="date" value="${esc(dr.day)}" onchange="setAuditReportField('day', this.value)" />`
+            : `<label for="ar_month">Оберіть місяць</label><input id="ar_month" type="month" value="${esc(dr.month)}" onchange="setAuditReportField('month', this.value)" />`}
+        </div>
+      </div>
+
+      ${previewHtml}
+
+      <button type="button" class="btn btn-primary btn-block" onclick="exportAuditReportPDF()" ${matched.length === 0 ? 'style="opacity:0.55;"' : ''}>
+        ${ICONS.download} Сформувати візуальний PDF-звіт
+      </button>
+    `;
+
+    openModal('PDF-звіт по оцінках', html);
+  }
+
+  window.exportAuditReportPDF = async function() {
+    const dr = state.draftAuditReport;
+    if (!dr) return;
+    const store = getStore(dr.storeId);
+    if (!store) { showToast('Оберіть магазин'); return; }
+    const emp = dr.scope === 'employee' ? getEmployee(dr.employeeId) : null;
+    if (dr.scope === 'employee' && !emp) { showToast('Оберіть співробітника'); return; }
+
+    const pVal = dr.period === 'day' ? dr.day : dr.month;
+    const records = getAllConsultationRecords({
+      storeId: store.id,
+      employeeId: dr.scope === 'employee' ? emp.id : 'all',
+      periodType: dr.period,
+      periodValue: pVal
+    });
+
+    if (!records.length) {
+      showToast('Немає оцінок за обраний період');
+      return;
+    }
+
+    showToast('Формування візуального PDF-звіту...');
+    await new Promise(r => setTimeout(r, 40));
+
+    try {
+      const agg = aggregateConsultations(records);
+      const bundle = getStoreExcelBundle(store);
+      const periodTitle = dr.period === 'day'
+        ? `За день: ${formatDate(dr.day)}`
+        : `За місяць: ${formatMonthLabel(dr.month)}`;
+
+      const W = 1240, H = 1754; // A4 @ 150 DPI
+      const M = 56;
+      const CW = W - M * 2;
+      const FONT = '-apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
+
+      const PAL = {
+        navy: '#0F172A',
+        crimson: '#E60000',
+        bg: '#F8FAFC',
+        card: '#FFFFFF',
+        border: '#E2E8F0',
+        text: '#0F172A',
+        muted: '#64748B',
+        light: '#F1F5F9',
+        green: { fg: '#15803D', bg: '#DCFCE7', bd: '#86EFAC', bar: '#22C55E' },
+        orange: { fg: '#B45309', bg: '#FEF3C7', bd: '#FCD34D', bar: '#F59E0B' },
+        red: { fg: '#B91C1C', bg: '#FEE2E2', bd: '#FCA5A5', bar: '#EF4444' },
+        purple: { fg: '#6B21A8', bg: '#F3E8FF', bd: '#D8B4FE', bar: '#9333EA' },
+        blue: { fg: '#1D4ED8', bg: '#DBEAFE', bd: '#93C5FD', bar: '#2563EB' },
+        gray: { fg: '#475569', bg: '#F1F5F9', bd: '#CBD5E1', bar: '#94A3B8' }
+      };
+
+      const pages = [];
+      let canvas, ctx, y = M;
+
+      const rRect = (x, yy, w, h, r, fill, stroke, lineW = 1.5) => {
+        const rr = Math.min(r, w / 2, h / 2);
+        ctx.beginPath();
+        ctx.moveTo(x + rr, yy);
+        ctx.arcTo(x + w, yy, x + w, yy + h, rr);
+        ctx.arcTo(x + w, yy + h, x, yy + h, rr);
+        ctx.arcTo(x, yy + h, x, yy, rr);
+        ctx.arcTo(x, yy, x + w, yy, rr);
+        ctx.closePath();
+        if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+        if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lineW; ctx.stroke(); }
+      };
+
+      const wrapText = (txt, maxW, font) => {
+        ctx.font = font;
+        const words = String(txt || '').split(/\s+/).filter(Boolean);
+        if (!words.length) return [];
+        const lines = [];
+        let cur = '';
+        for (const w of words) {
+          const test = cur ? cur + ' ' + w : w;
+          if (ctx.measureText(test).width <= maxW) {
+            cur = test;
+          } else {
+            if (cur) lines.push(cur);
+            cur = w;
+          }
+        }
+        if (cur) lines.push(cur);
+        return lines;
+      };
+
+      const truncText = (txt, maxW, font) => {
+        ctx.font = font;
+        let s = String(txt || '');
+        if (ctx.measureText(s).width <= maxW) return s;
+        while (s.length > 1 && ctx.measureText(s + '…').width > maxW) s = s.slice(0, -1);
+        return s + '…';
+      };
+
+      const drawBadge = (text, x, yy, toneObj, fontSize = 18, padX = 13, h = 30) => {
+        ctx.font = `700 ${fontSize}px ${FONT}`;
+        const tw = ctx.measureText(text).width;
+        const bw = tw + padX * 2;
+        rRect(x, yy, bw, h, h / 2, toneObj.bg, toneObj.bd, 1.2);
+        ctx.fillStyle = toneObj.fg;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(text, x + bw / 2, yy + h / 2 + 1);
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'alphabetic';
+        return bw;
+      };
+
+      const headerTitleText = dr.scope === 'store' ? store.name : emp.name;
+      const headerSubText = dr.scope === 'store'
+        ? [bundle?.outlet || '', store.address || ''].filter(Boolean).join('  •  ')
+        : [emp.role || 'Співробітник', emp.login || '', store.name].filter(Boolean).join('  •  ');
+
+      const startPage = (isFirst) => {
+        canvas = document.createElement('canvas');
+        canvas.width = W;
+        canvas.height = H;
+        ctx = canvas.getContext('2d');
+        ctx.fillStyle = PAL.bg;
+        ctx.fillRect(0, 0, W, H);
+        pages.push(canvas);
+
+        if (isFirst) {
+          rRect(M, 42, CW, 192, 22, PAL.navy, null);
+          ctx.fillStyle = PAL.crimson;
+          ctx.fillRect(M, 42, 12, 192);
+
+          // Kicker pill
+          drawBadge(
+            dr.scope === 'store' ? 'АУДИТ КОНСУЛЬТАЦІЙ • МАГАЗИН' : 'АУДИТ КОНСУЛЬТАЦІЙ • СПІВРОБІТНИК',
+            M + 36, 62,
+            { fg: '#FFFFFF', bg: 'rgba(230,0,0,0.85)', bd: 'rgba(255,255,255,0.22)' },
+            14, 14, 28
+          );
+
+          ctx.fillStyle = '#FFFFFF';
+          ctx.font = `800 32px ${FONT}`;
+          ctx.fillText(truncText(headerTitleText, CW - 310, `800 32px ${FONT}`), M + 36, 134);
+
+          ctx.fillStyle = '#CBD5E1';
+          ctx.font = `500 20px ${FONT}`;
+          ctx.fillText(truncText(headerSubText, CW - 100, `500 20px ${FONT}`), M + 36, 174);
+
+          ctx.fillStyle = '#94A3B8';
+          ctx.font = `500 17px ${FONT}`;
+          ctx.fillText(
+            `Оцінок у звіті: ${agg.count} (окремих: ${agg.standaloneCount}, у зустрічах: ${agg.meetingCount})`,
+            M + 36, 209
+          );
+
+          // Period pill top-right
+          ctx.font = `700 19px ${FONT}`;
+          const pw = ctx.measureText(periodTitle).width + 32;
+          rRect(W - M - pw - 24, 60, pw, 42, 12, 'rgba(255,255,255,0.14)', 'rgba(255,255,255,0.24)', 1);
+          ctx.fillStyle = '#FFFFFF';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(periodTitle, W - M - 24 - pw / 2, 81);
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'alphabetic';
+
+          y = 262;
+        } else {
+          ctx.fillStyle = PAL.crimson;
+          ctx.fillRect(M, 42, 6, 36);
+          ctx.fillStyle = PAL.text;
+          ctx.font = `700 21px ${FONT}`;
+          ctx.fillText(truncText(`Аудит консультацій — ${headerTitleText}`, CW - 280, `700 21px ${FONT}`), M + 18, 67);
+          ctx.fillStyle = PAL.muted;
+          ctx.font = `600 17px ${FONT}`;
+          ctx.textAlign = 'right';
+          ctx.fillText(periodTitle, W - M, 67);
+          ctx.textAlign = 'left';
+          ctx.strokeStyle = PAL.border;
+          ctx.lineWidth = 1.5;
+          ctx.beginPath(); ctx.moveTo(M, 90); ctx.lineTo(W - M, 90); ctx.stroke();
+          y = 114;
+        }
+      };
+
+      const ensureSpace = (neededH) => {
+        if (y + neededH > H - 82) startPage(false);
+      };
+
+      const drawSectionTitle = (title, rightText = '') => {
+        ensureSpace(64);
+        ctx.fillStyle = PAL.text;
+        ctx.font = `800 23px ${FONT}`;
+        ctx.fillText(title, M, y + 25);
+        if (rightText) {
+          ctx.fillStyle = PAL.muted;
+          ctx.font = `600 18px ${FONT}`;
+          ctx.textAlign = 'right';
+          ctx.fillText(rightText, W - M, y + 25);
+          ctx.textAlign = 'left';
+        }
+        y += 40;
+      };
+
+      // ===== PAGE 1: SUMMARY KPI TILES =====
+      startPage(true);
+
+      const qGap = 16;
+      const qW = (CW - qGap * 3) / 4;
+      const qH = 128;
+      const avgPal = PAL[scoreTone(agg.avgPct)];
+      const closePct = agg.closeTotal ? Math.round((agg.closeYes / agg.closeTotal) * 100) : null;
+      const closePal = closePct !== null ? PAL[scoreTone(closePct)] : PAL.gray;
+      const needPal = agg.avgNeedScore !== null ? (agg.avgNeedScore >= 8 ? PAL.green : (agg.avgNeedScore >= 6 ? PAL.orange : PAL.red)) : PAL.gray;
+
+      const summaryTiles = [
+        { lbl: 'Середній бал', val: `${agg.avgPct}%`, sub: agg.avgPct >= 90 ? 'Відмінно (≥90%)' : (agg.avgPct >= 70 ? 'Потребує уваги' : 'Критично (<70%)'), pal: avgPal },
+        { lbl: 'Оцінено конс.', val: `${agg.count}`, sub: `${agg.standaloneCount} окр. • ${agg.meetingCount} зустр.`, pal: PAL.blue },
+        { lbl: 'Закриття угоди', val: closePct !== null ? `${closePct}%` : '—', sub: agg.closeTotal ? `${agg.closeYes} з ${agg.closeTotal} спроб` : 'Не вказано', pal: closePal },
+        { lbl: 'Глибина потреб', val: agg.avgNeedScore !== null ? `${agg.avgNeedScore}/10` : '—', sub: agg.zeroedCount ? `Обнулень (мова): ${agg.zeroedCount}` : 'Без обнулень (мова)', pal: agg.zeroedCount ? PAL.red : needPal }
+      ];
+
+      summaryTiles.forEach((st, idx) => {
+        const x = M + idx * (qW + qGap);
+        rRect(x, y, qW, qH, 16, st.pal.bg, st.pal.bd, 2);
+        ctx.fillStyle = st.pal.fg;
+        ctx.font = `700 18px ${FONT}`;
+        ctx.fillText(st.lbl, x + 18, y + 32);
+        ctx.font = `800 38px ${FONT}`;
+        ctx.fillText(st.val, x + 18, y + 80);
+        ctx.globalAlpha = 0.88;
+        ctx.font = `600 15px ${FONT}`;
+        ctx.fillText(truncText(st.sub, qW - 32, `600 15px ${FONT}`), x + 18, y + 110);
+        ctx.globalAlpha = 1;
+      });
+      y += qH + 26;
+
+      // ===== 7 STANDARDS BLOCK BARS =====
+      drawSectionTitle('Виконання за 7 стандартами якості', 'Пороги: 90%+ / 70–89% / <70%');
+      rRect(M, y, CW, 198, 16, PAL.card, PAL.border, 1.5);
+      AUDIT_BLOCKS.forEach((b, idx) => {
+        const val = agg.blocks[b.id]?.pct;
+        const col = idx % 2;
+        const row = Math.floor(idx / 2);
+        const colW = (CW - 76) / 2;
+        const bx = M + 26 + col * (colW + 24);
+        const by = y + 26 + row * 42;
+        ctx.fillStyle = PAL.text;
+        ctx.font = `600 17px ${FONT}`;
+        ctx.fillText(b.title, bx, by + 13);
+        ctx.textAlign = 'right';
+        const bp = PAL[val !== null && val !== undefined ? scoreTone(val) : 'gray'];
+        ctx.fillStyle = bp.fg;
+        ctx.font = `800 17px ${FONT}`;
+        ctx.fillText(val !== null && val !== undefined ? `${val}%` : '—', bx + colW, by + 13);
+        ctx.textAlign = 'left';
+        rRect(bx, by + 20, colW, 10, 5, PAL.light, null);
+        if (val !== null && val !== undefined && val > 0) {
+          rRect(bx, by + 20, colW * (Math.min(100, val) / 100), 10, 5, bp.bar, null);
+        }
+      });
+      y += 224;
+
+      // ===== STORE REPORT: ALL EMPLOYEES SUMMARY TABLE =====
+      if (dr.scope === 'store') {
+        const storeEmps = state.data.employees.filter(e => e.storeId === store.id);
+        const recEmpIds = new Set(records.map(r => r.employeeId).filter(Boolean));
+        const allEmpRows = storeEmps.map(e => ({ id: e.id, name: e.name, role: e.role || '', login: e.login || '' }));
+        recEmpIds.forEach(eid => {
+          if (!allEmpRows.some(x => x.id === eid)) {
+            const extra = getEmployee(eid);
+            allEmpRows.push({ id: eid, name: extra?.name || 'Видалений співробітник', role: extra?.role || '', login: extra?.login || '' });
+          }
+        });
+
+        const empStats = allEmpRows.map(e => {
+          const eRecs = records.filter(r => r.employeeId === e.id);
+          const eAgg = aggregateConsultations(eRecs);
+          return { ...e, agg: eAgg };
+        }).sort((a, b) => {
+          if (a.agg.count && !b.agg.count) return -1;
+          if (!a.agg.count && b.agg.count) return 1;
+          return (b.agg.avgPct || 0) - (a.agg.avgPct || 0) || a.name.localeCompare(b.name, 'uk');
+        });
+
+        drawSectionTitle('Зведення по співробітниках магазину', `Усього в команді: ${allEmpRows.length} (оцінено: ${empStats.filter(x => x.agg.count > 0).length})`);
+
+        const drawEmpTblHdr = () => {
+          rRect(M, y, CW, 46, 10, PAL.navy, null);
+          ctx.fillStyle = '#FFFFFF';
+          ctx.font = `700 16px ${FONT}`;
+          ctx.fillText('Співробітник', M + 18, y + 29);
+          ctx.fillText('Конс. (окр/зуст)', M + 365, y + 29);
+          ctx.fillText('Сер. бал', M + 530, y + 29);
+          ctx.fillText('Закр.', M + 670, y + 29);
+          ctx.fillText('Потреба', M + 760, y + 29);
+          ctx.fillText('Головна зона росту', M + 865, y + 29);
+          y += 50;
+        };
+
+        ensureSpace(120);
+        drawEmpTblHdr();
+
+        if (!empStats.length) {
+          rRect(M, y, CW, 50, 8, PAL.card, PAL.border, 1);
+          ctx.fillStyle = PAL.muted;
+          ctx.font = `600 17px ${FONT}`;
+          ctx.fillText('У цьому магазині ще немає доданих співробітників.', M + 20, y + 31);
+          y += 60;
+        } else {
+          empStats.forEach((es, idx) => {
+            if (y + 62 > H - 82) { startPage(false); drawEmpTblHdr(); }
+            rRect(M, y, CW, 56, 8, idx % 2 === 0 ? PAL.card : PAL.light, PAL.border, 1);
+
+            ctx.fillStyle = PAL.text;
+            ctx.font = `700 17px ${FONT}`;
+            ctx.fillText(truncText(es.name, 330, `700 17px ${FONT}`), M + 18, y + 26);
+            ctx.fillStyle = PAL.muted;
+            ctx.font = `500 14px ${FONT}`;
+            ctx.fillText(truncText([es.role, es.login].filter(Boolean).join(' • ') || '—', 330, `500 14px ${FONT}`), M + 18, y + 46);
+
+            if (es.agg.count === 0) {
+              ctx.fillStyle = PAL.muted;
+              ctx.font = `600 16px ${FONT}`;
+              ctx.fillText('0', M + 415, y + 34);
+              drawBadge('Не оцін.', M + 522, y + 13, PAL.gray, 15, 11, 28);
+              ctx.fillStyle = PAL.muted;
+              ctx.fillText('—', M + 680, y + 34);
+              ctx.fillText('—', M + 782, y + 34);
+              ctx.fillText('—', M + 865, y + 34);
+            } else {
+              ctx.fillStyle = PAL.text;
+              ctx.font = `700 16px ${FONT}`;
+              ctx.fillText(`${es.agg.count} (${es.agg.standaloneCount}/${es.agg.meetingCount})`, M + 375, y + 34);
+
+              const sp = PAL[scoreTone(es.agg.avgPct)];
+              drawBadge(`${es.agg.avgPct}%`, M + 522, y + 13, sp, 16, 12, 28);
+
+              const cp = es.agg.closeTotal ? `${Math.round((es.agg.closeYes / es.agg.closeTotal) * 100)}%` : '—';
+              ctx.fillStyle = PAL.text;
+              ctx.font = `600 16px ${FONT}`;
+              ctx.fillText(cp, M + 670, y + 34);
+              ctx.fillText(es.agg.avgNeedScore !== null ? `${es.agg.avgNeedScore}/10` : '—', M + 765, y + 34);
+
+              const weakTxt = es.agg.zeroedCount
+                ? `Обнулено (мова): ${es.agg.zeroedCount}`
+                : (es.agg.topFails[0] ? `${es.agg.topFails[0].title}` : 'Без провалів ✓');
+              ctx.fillStyle = es.agg.zeroedCount ? PAL.red.fg : (es.agg.topFails[0] ? PAL.orange.fg : PAL.green.fg);
+              ctx.font = `600 14px ${FONT}`;
+              ctx.fillText(truncText(weakTxt, 245, `600 14px ${FONT}`), M + 865, y + 34);
+            }
+            y += 60;
+          });
+        }
+        y += 20;
+      }
+
+      // ===== MONTHLY DAILY TREND CHART (when period === 'month' & >= 2 distinct days) =====
+      if (dr.period === 'month') {
+        const dayMap = new Map();
+        records.forEach(r => {
+          const dKey = r.date || '';
+          if (!dKey) return;
+          if (!dayMap.has(dKey)) dayMap.set(dKey, []);
+          dayMap.get(dKey).push(r);
+        });
+        const sortedDays = [...dayMap.entries()].sort((a, b) => a[0].localeCompare(b[0]));
+
+        if (sortedDays.length >= 2) {
+          ensureSpace(290);
+          drawSectionTitle('Динаміка середнього балу по днях', `${sortedDays.length} дн. з оцінками`);
+          const chartH = 228;
+          rRect(M, y, CW, chartH, 16, PAL.card, PAL.border, 1.5);
+
+          const padL = 62, padR = 26, padT = 36, padB = 46;
+          const plotX = M + padL;
+          const plotY = y + padT;
+          const plotW = CW - padL - padR;
+          const plotH = chartH - padT - padB;
+
+          // Reference horizontal dashed lines (0, 50, 70, 90, 100)
+          [0, 50, 70, 90, 100].forEach(lvl => {
+            const ly = plotY + plotH * (1 - lvl / 100);
+            ctx.save();
+            ctx.strokeStyle = lvl === 90 ? '#86EFAC' : (lvl === 70 ? '#FCD34D' : PAL.border);
+            ctx.lineWidth = (lvl === 90 || lvl === 70) ? 1.5 : 1;
+            if (lvl === 90 || lvl === 70 || lvl === 50) ctx.setLineDash([6, 4]);
+            ctx.beginPath(); ctx.moveTo(plotX, ly); ctx.lineTo(plotX + plotW, ly); ctx.stroke();
+            ctx.restore();
+            ctx.fillStyle = PAL.muted;
+            ctx.font = `600 13px ${FONT}`;
+            ctx.textAlign = 'right';
+            ctx.fillText(`${lvl}%`, plotX - 10, ly + 4);
+            ctx.textAlign = 'left';
+          });
+
+          const n = sortedDays.length;
+          const slotW = plotW / n;
+          const barW = Math.min(54, Math.max(12, slotW * 0.58));
+
+          sortedDays.forEach(([dKey, dRecs], idx) => {
+            const dAgg = aggregateConsultations(dRecs);
+            const pct = dAgg.avgPct || 0;
+            const bp = PAL[scoreTone(pct)];
+            const cx = plotX + slotW * idx + slotW / 2;
+            const bh = Math.max(4, plotH * (Math.min(100, pct) / 100));
+            const by = plotY + plotH - bh;
+            rRect(cx - barW / 2, by, barW, bh, 6, bp.bar, null);
+
+            ctx.textAlign = 'center';
+            ctx.fillStyle = bp.fg;
+            ctx.font = `700 ${n > 16 ? 11 : 14}px ${FONT}`;
+            ctx.fillText(`${Math.round(pct)}%`, cx, by - 7);
+
+            const ddmm = dKey.split('-').length === 3 ? `${dKey.split('-')[2]}.${dKey.split('-')[1]}` : dKey;
+            ctx.fillStyle = PAL.muted;
+            ctx.font = `600 ${n > 16 ? 11 : 13}px ${FONT}`;
+            ctx.fillText(ddmm, cx, plotY + plotH + 20);
+            ctx.font = `500 ${n > 16 ? 10 : 12}px ${FONT}`;
+            ctx.fillText(`(${dRecs.length})`, cx, plotY + plotH + 36);
+            ctx.textAlign = 'left';
+          });
+
+          y += chartH + 24;
+        }
+      }
+
+      // ===== SCENARIOS & TOP FAILED CRITERIA =====
+      if (agg.scenarioStats.length || agg.topFails.length) {
+        const failShow = agg.topFails.slice(0, 7);
+        const scenH = agg.scenarioStats.length ? 86 : 0;
+        const failH = failShow.length ? (44 + failShow.length * 36) : 54;
+        ensureSpace(Math.min(360, scenH + failH + 60));
+
+        if (agg.scenarioStats.length) {
+          drawSectionTitle('Розподіл за сценаріями', '');
+          let sx = M;
+          let sy = y;
+          agg.scenarioStats.forEach(ss => {
+            const label = `${ss.short}: ${ss.count} шт. • ${ss.avgPct}%`;
+            ctx.font = `700 17px ${FONT}`;
+            const bw = ctx.measureText(label).width + 28;
+            if (sx + bw > W - M) { sx = M; sy += 42; }
+            drawBadge(label, sx, sy, PAL[scoreTone(ss.avgPct)], 17, 14, 34);
+            sx += bw + 10;
+          });
+          y = sy + 52;
+        }
+
+        drawSectionTitle('Найчастіші зони росту', failShow.length ? `Усього провалів: ${agg.topFails.length} крит.` : 'Відмінно');
+        if (!failShow.length) {
+          ensureSpace(58);
+          rRect(M, y, CW, 50, 12, PAL.green.bg, PAL.green.bd, 1.5);
+          ctx.fillStyle = PAL.green.fg;
+          ctx.font = `700 18px ${FONT}`;
+          ctx.fillText('Усі оцінені консультації виконані без жодного порушення стандартів!', M + 22, y + 32);
+          y += 70;
+        } else {
+          rRect(M, y, CW, 20 + failShow.length * 36, 14, PAL.card, PAL.border, 1.5);
+          failShow.forEach((f, idx) => {
+            const fy = y + 12 + idx * 36;
+            if (idx > 0) {
+              ctx.strokeStyle = PAL.border;
+              ctx.lineWidth = 1;
+              ctx.beginPath(); ctx.moveTo(M + 18, fy - 4); ctx.lineTo(W - M - 18, fy - 4); ctx.stroke();
+            }
+            ctx.fillStyle = f.zeroOut ? PAL.red.fg : PAL.text;
+            ctx.font = `600 16px ${FONT}`;
+            ctx.fillText(truncText(f.title, CW - 180, `600 16px ${FONT}`), M + 20, fy + 20);
+            const bt = f.zeroOut ? `Обнул. • ${f.count} з ${agg.count}` : `${f.count} з ${agg.count}`;
+            ctx.font = `700 15px ${FONT}`;
+            const bw = ctx.measureText(bt).width + 24;
+            drawBadge(bt, W - M - bw - 18, fy + 1, f.zeroOut ? PAL.red : PAL.orange, 14, 12, 26);
+          });
+          y += 40 + failShow.length * 36;
+        }
+      }
+
+      // ===== FULL PER-CONSULTATION DETAIL CARDS =====
+      drawSectionTitle('Деталізація кожної консультації', `${records.length} шт.`);
+
+      const sortedRecs = [...records].sort((a, b) => (a.date || '').localeCompare(b.date || '') || String(a.id || '').localeCompare(String(b.id || '')));
+
+      sortedRecs.forEach((rec, idx) => {
+        const ev = evaluateConsultation(rec);
+        const rEmp = getEmployee(rec.employeeId);
+        const rPal = ev.zeroed ? PAL.red : PAL[scoreTone(ev.pct)];
+
+        const failedText = ev.failed.length ? ev.failed.map(f => (f.zeroOut ? '[ОБНУЛЕННЯ] ' : '') + f.title).join('  •  ') : '';
+        const failedLines = failedText ? wrapText(failedText, CW - 68, `600 15px ${FONT}`) : [];
+        const noteParts = [];
+        if (rec.clientObjection) noteParts.push(`Заперечення: ${rec.clientObjection}`);
+        if (rec.comment) noteParts.push(`Коментар: ${rec.comment}`);
+        const noteLines = noteParts.length ? wrapText(noteParts.join('  |  '), CW - 44, `500 15px ${FONT}`) : [];
+
+        const failBoxH = failedLines.length ? (18 + failedLines.length * 20) : 0;
+        const noteH = noteLines.length ? (10 + noteLines.length * 20) : 0;
+        const cardH = 114 + failBoxH + noteH + (failedLines.length && noteLines.length ? 8 : 0);
+
+        ensureSpace(cardH + 14);
+
+        rRect(M, y, CW, cardH, 14, PAL.card, ev.zeroed ? PAL.red.bd : PAL.border, ev.zeroed ? 2 : 1.5);
+        // Left semantic stripe
+        ctx.fillStyle = rPal.bar;
+        ctx.fillRect(M, y + 12, 6, cardH - 24);
+
+        // Top row: №, Date, Employee (if store), Badges
+        const titleLeft = dr.scope === 'store'
+          ? `#${idx + 1}  •  ${formatDate(rec.date)}  •  ${rEmp ? rEmp.name : 'Співробітник'}`
+          : `#${idx + 1}  •  ${formatDate(rec.date)}  •  ${ev.scenario.name}`;
+        ctx.fillStyle = PAL.text;
+        ctx.font = `700 18px ${FONT}`;
+        ctx.fillText(truncText(titleLeft, CW - 340, `700 18px ${FONT}`), M + 20, y + 32);
+
+        // Right-side score + source + scenario badges
+        let rx = W - M - 16;
+        const scoreLabel = ev.zeroed ? '0% ОБНУЛ.' : `${ev.pct}% (${ev.earned}/${ev.possible})`;
+        ctx.font = `700 16px ${FONT}`;
+        const sw = ctx.measureText(scoreLabel).width + 26;
+        rx -= sw;
+        drawBadge(scoreLabel, rx, y + 10, rPal, 16, 13, 30);
+
+        const srcLabel = rec.sourceType === 'standalone' ? 'Окрема' : 'Зустріч';
+        ctx.font = `700 14px ${FONT}`;
+        const srw = ctx.measureText(srcLabel).width + 22;
+        rx -= srw + 8;
+        drawBadge(srcLabel, rx, y + 12, rec.sourceType === 'standalone' ? PAL.purple : PAL.gray, 14, 11, 26);
+
+        if (dr.scope === 'store') {
+          ctx.font = `700 14px ${FONT}`;
+          const scw = ctx.measureText(ev.scenario.short).width + 22;
+          rx -= scw + 8;
+          drawBadge(ev.scenario.short, rx, y + 12, PAL.blue, 14, 11, 26);
+        }
+
+        // Row 2: 7-block mini score chips
+        let bx = M + 20;
+        AUDIT_BLOCKS.forEach(b => {
+          const bpct = ev.blocks[b.id]?.pct;
+          if (bpct === null || bpct === undefined) return;
+          const btxt = `${b.short}: ${bpct}%`;
+          ctx.font = `700 13px ${FONT}`;
+          const btw = ctx.measureText(btxt).width + 18;
+          drawBadge(btxt, bx, y + 48, PAL[scoreTone(bpct)], 13, 9, 24);
+          bx += btw + 6;
+        });
+
+        // Row 3: meta line (needScore, close, firstTariff)
+        const metas = [];
+        if (rec.needScore) metas.push(`Потреба: ${rec.needScore}/10`);
+        if (rec.triedToClose) metas.push(`Закриття: ${rec.triedToClose === 'yes' ? 'Так' : (rec.triedToClose === 'no' ? 'Ні' : 'N/A')}`);
+        if (rec.firstTariff && FIRST_TARIFF_LABELS[rec.firstTariff]) metas.push(`1-й тариф: ${FIRST_TARIFF_LABELS[rec.firstTariff]}`);
+        ctx.fillStyle = PAL.muted;
+        ctx.font = `600 14px ${FONT}`;
+        ctx.fillText(truncText(metas.join('   •   ') || '—', CW - 44, `600 14px ${FONT}`), M + 20, y + 96);
+
+        let cy = y + 106;
+        if (failedLines.length) {
+          rRect(M + 20, cy, CW - 40, failBoxH, 9, ev.zeroed ? PAL.red.bg : '#FFF7ED', ev.zeroed ? PAL.red.bd : '#FED7AA', 1);
+          ctx.fillStyle = ev.zeroed ? PAL.red.fg : '#9A3412';
+          ctx.font = `600 15px ${FONT}`;
+          failedLines.forEach((ln, li) => {
+            ctx.fillText(ln, M + 32, cy + 20 + li * 20);
+          });
+          cy += failBoxH + 8;
+        }
+
+        if (noteLines.length) {
+          ctx.fillStyle = PAL.text;
+          ctx.font = `500 15px ${FONT}`;
+          noteLines.forEach((ln, li) => {
+            ctx.fillText(ln, M + 20, cy + 16 + li * 20);
+          });
+        }
+
+        y += cardH + 12;
+      });
+
+      // Stamp footers on all pages
+      const totalPages = pages.length;
+      pages.forEach((pgCanvas, i) => {
+        const pctx = pgCanvas.getContext('2d');
+        pctx.strokeStyle = PAL.border;
+        pctx.lineWidth = 1;
+        pctx.beginPath(); pctx.moveTo(M, H - 56); pctx.lineTo(W - M, H - 56); pctx.stroke();
+        pctx.fillStyle = PAL.muted;
+        pctx.font = `500 16px ${FONT}`;
+        pctx.fillText(`План навчання — Аудит консультацій • Сформовано ${formatDate(todayStr())}`, M, H - 30);
+        pctx.textAlign = 'right';
+        pctx.fillText(`Сторінка ${i + 1} з ${totalPages}`, W - M, H - 30);
+        pctx.textAlign = 'left';
+      });
+
+      const jpegPages = pages.map(c => ({
+        bytes: dataUrlToBytes(c.toDataURL('image/jpeg', 0.90)),
+        widthPx: c.width,
+        heightPx: c.height
+      }));
+
+      const pdfBlob = buildPdfFromJpegs(jpegPages);
+      const who = dr.scope === 'store'
+        ? `magazyn_${sanitizeFilename(bundle?.outlet || store.name)}`
+        : `spivrobitnyk_${sanitizeFilename(emp.name)}`;
+      const fname = `audyt_${who}_${pVal || todayStr()}.pdf`;
+      const res = await shareOrDownloadBlob(fname, pdfBlob, 'application/pdf');
+      if (res !== 'cancelled') {
+        closeModal();
+        showToast(res === 'shared' ? 'PDF-звіт з оцінок готовий до відправки' : 'PDF-звіт з оцінок збережено');
+      }
+    } catch (err) {
+      console.error(err);
+      showToast('Помилка створення PDF: ' + (err?.message || ''));
+    }
+  };
+
   // ================= EXPORT / IMPORT =================
   function triggerDownload(filename, content, mime) {
     const blob = new Blob([content], { type: mime });
@@ -7705,53 +9025,51 @@
 
   window.exportConsultationsCSV = function() {
     const headers = [
-      'Дата зустрічі', 'Магазин', 'Співробітник', '№ консультації', 'Сценарій',
+      'Дата', 'Джерело', 'Магазин', 'Співробітник', '№ у зустрічі', 'Сценарій',
       'Загальний бал (%)', 'Обнулення (мова)',
       'Connect (%)', 'Discover (%)', 'Excite (%)', 'Give More (%)', 'Deliver (%)', 'Атмосфера (%)', 'Вигляд (%)',
       'Виявлення потреби (1-10)', 'Перший тариф', 'Закриття угоди', 'Заперечення клієнта', 'Провалені критерії', 'Коментар'
     ];
     const rows = [headers.map(csvCell).join(',')];
-    const sorted = [...state.data.meetings].sort((a, b) => (b.date || '').localeCompare(a.date || ''));
-    let count = 0;
+    const allRecs = getAllConsultationRecords();
 
-    sorted.forEach(m => {
-      const store = getStore(m.storeId)?.name || '';
-      const emp = getEmployee(m.employeeId)?.name || '';
-      (m.consultations || []).forEach((c, idx) => {
-        count++;
-        const ev = evaluateConsultation(c);
-        rows.push([
-          m.date || '',
-          store,
-          emp,
-          idx + 1,
-          ev.scenario.name,
-          ev.pct,
-          ev.zeroed ? 'Так (0%)' : 'Ні',
-          ev.blocks.connect.pct ?? '',
-          ev.blocks.discover.pct ?? '',
-          ev.blocks.excite.pct ?? '',
-          ev.blocks.give_more.pct ?? '',
-          ev.blocks.deliver.pct ?? '',
-          ev.blocks.atmosphere.pct ?? '',
-          ev.blocks.appearance.pct ?? '',
-          c.needScore ?? '',
-          c.firstTariff ? (FIRST_TARIFF_LABELS[c.firstTariff] || c.firstTariff) : '',
-          c.triedToClose === 'yes' ? 'Так' : (c.triedToClose === 'no' ? 'Ні' : 'N/A'),
-          c.clientObjection || '',
-          ev.failed.map(f => f.title).join('; '),
-          c.comment || ''
-        ].map(csvCell).join(','));
-      });
-    });
-
-    if (!count) {
+    if (!allRecs.length) {
       showToast('Немає оцінених консультацій для експорту');
       return;
     }
+
+    allRecs.forEach(c => {
+      const store = getStore(c.storeId)?.name || '';
+      const emp = getEmployee(c.employeeId)?.name || '';
+      const ev = evaluateConsultation(c);
+      rows.push([
+        c.date || '',
+        c.sourceType === 'standalone' ? 'Окрема оцінка' : 'Зустріч',
+        store,
+        emp,
+        c.sourceType === 'meeting' ? (c.indexInMeeting + 1) : '',
+        ev.scenario.name,
+        ev.pct,
+        ev.zeroed ? 'Так (0%)' : 'Ні',
+        ev.blocks.connect.pct ?? '',
+        ev.blocks.discover.pct ?? '',
+        ev.blocks.excite.pct ?? '',
+        ev.blocks.give_more.pct ?? '',
+        ev.blocks.deliver.pct ?? '',
+        ev.blocks.atmosphere.pct ?? '',
+        ev.blocks.appearance.pct ?? '',
+        c.needScore ?? '',
+        c.firstTariff ? (FIRST_TARIFF_LABELS[c.firstTariff] || c.firstTariff) : '',
+        c.triedToClose === 'yes' ? 'Так' : (c.triedToClose === 'no' ? 'Ні' : 'N/A'),
+        c.clientObjection || '',
+        ev.failed.map(f => f.title).join('; '),
+        c.comment || ''
+      ].map(csvCell).join(','));
+    });
+
     const bom = '\uFEFF';
     triggerDownload(`otsinka_konsultatsiy_${todayStr()}.csv`, bom + rows.join('\r\n'), 'text/csv;charset=utf-8;');
-    showToast(`Експортовано ${count} анкет (CSV)`);
+    showToast(`Експортовано ${allRecs.length} анкет (CSV)`);
   };
 
   window.exportJSON = function() {
@@ -7783,7 +9101,8 @@
           meetings: parsed.meetings.map(m => ({
             ...m,
             consultations: Array.isArray(m.consultations) ? m.consultations : []
-          }))
+          })),
+          standaloneAudits: Array.isArray(parsed.standaloneAudits) ? parsed.standaloneAudits : []
         };
         state.selectedStoreId = 'all';
         state.topicEmployeeId = 'all';
