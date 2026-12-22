@@ -1685,6 +1685,57 @@
       flex-shrink: 0;
     }
 
+
+    /* ================= V8 REPORT DYNAMICS (PREVIOUS 3 REPORTS) ================= */
+    .trend-preview-box {
+      background: var(--surface);
+      border: 0.5px solid var(--border);
+      border-radius: 12px;
+      padding: 11px 12px;
+      margin-bottom: 12px;
+      box-shadow: var(--shadow);
+    }
+    .trend-preview-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 7px;
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--text-secondary);
+    }
+    .trend-chips-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+    }
+    .trend-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 4px 8px;
+      border-radius: 8px;
+      background: var(--surface-2);
+      border: 0.5px solid var(--border);
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-secondary);
+    }
+    .trend-chip.current {
+      background: var(--primary-soft);
+      border-color: var(--primary);
+      color: var(--primary);
+      font-weight: 700;
+    }
+    .trend-note {
+      font-size: 11px;
+      color: var(--text-tertiary);
+      margin-top: 6px;
+      line-height: 1.35;
+    }
+
 </style>
 </head>
 <body>
@@ -3473,6 +3524,138 @@
   }
 
 
+  // ================= TRAINING TOPICS: СТ-023-4 ДОДАТОК 10 (ПРОДАЖІ) =================
+  const SALES_SCRIPT_TOPICS_V8 = [
+    {
+      id: 'top_sales_s10_1',
+      title: 'Connect: Зустріч клієнта, мовний стандарт та атмосфера',
+      category: 'ПРОДАЖІ',
+      duration: 30,
+      description: 'Етап Connect (СТ-023-4, Додаток 10): коректні фрази привітання українською, заборона «Доброго дня/вечора» та російської мови, невербальна комунікація і реакція на нового клієнта під час обслуговування іншого.',
+      checklist: [
+        { id: 'ts10_1_1', text: 'Вітається коректною фразою: «Доброго ранку», «Добрий день/вечір», «Вітаємо», «Раді Вас бачити» (без «Доброго дня/вечора» — це прощання)' },
+        { id: 'ts10_1_2', text: 'Веде обслуговування українською мовою (іноземна допускається лише при достатньому володінні; російська не дозволяється)' },
+        { id: 'ts10_1_3', text: 'Демонструє залученість і бажання допомогти: посмішка, дистанція, контакт очей, чітка вимова, відкрита поза' },
+        { id: 'ts10_1_4', text: 'Під час обслуговування іншого клієнта поглядом або кивком показує новому клієнту, що його помічено' },
+        { id: 'ts10_1_5', text: 'Після завершення попереднього обслуговування починає контакт із новим клієнтом із привітання' }
+      ]
+    },
+    {
+      id: 'top_sales_s10_2',
+      title: 'Discover: З’ясування причини звернення та повторний контакт',
+      category: 'ПРОДАЖІ',
+      duration: 35,
+      description: 'Етап Discover (СТ-023-4, Додаток 10): маршрутизація запитів (п. 2.1 без покриття ДІ, п. 2.2 з покриттям ДІ, п. 2.3 товари/аксесуари), розділення B2C/B2B та робота з клієнтом, який «просто дивиться».',
+      checklist: [
+        { id: 'ts10_2_1', text: 'З’ясовує причину візиту відкритим питанням («Я Вас слухаю», «Яке у Вас питання?», «Що Вас цікавить?»)' },
+        { id: 'ts10_2_2', text: 'Уточнює, чи є клієнт абонентом Vodafone, а для потенційного клієнта визначає мету: особисте користування (B2C) чи бізнес (B2B)' },
+        { id: 'ts10_2_3', text: 'Направляє діалог у правильну гілку: без покриття ДІ (2.1), з покриттям ДІ (2.2) або товар/аксесуари (2.3)' },
+        { id: 'ts10_2_4', text: 'Для запиту на товар/аксесуар виявляє основну потребу та обов’язково додатково уточнює потребу щодо зв’язку' },
+        { id: 'ts10_2_5', text: 'Якщо клієнт «просто дивиться» / «ні, дякую» — дає час, лишається в полі зору та ініціює повторний контакт упродовж 2 хвилин (акція по категорії + питання про Vodafone)' }
+      ]
+    },
+    {
+      id: 'top_sales_s10_3',
+      title: 'Сценарій 2.1: Мобільний зв’язок БЕЗ покриття домашнього інтернету (B2C/B2B)',
+      category: 'ПРОДАЖІ',
+      duration: 40,
+      description: 'Алгоритм Excite та Give More для населених пунктів без покриття домашнього інтернету: діючі клієнти Vodafone (п. 2.1.1) та потенційні B2C/B2B (п. 2.1.2).',
+      checklist: [
+        { id: 'ts10_3_1', text: 'Діючий клієнт (2.1.1): вирішує питання та показує, як надалі вирішувати його самостійно в My Vodafone (кілька переваг)' },
+        { id: 'ts10_3_2', text: 'Діючий клієнт (2.1.1): перевіряє та презентує NBO; якщо відсутні/не цікаві — пропонує послугу з затвердженого переліку (РБА, зміна тарифу, роумінг тощо)' },
+        { id: 'ts10_3_3', text: 'Потенційний B2C (2.1.2): дотримується пріоритету MNP (PoP/PrP) → новий номер PoP → новий номер PrP' },
+        { id: 'ts10_3_4', text: 'Потенційний B2B (2.1.2): презентує MNP B2B або новий номер PoP та акції, виявляє потребу в IoT та озвучує переваги My Vodafone B2B' },
+        { id: 'ts10_3_5', text: 'Презентує акції з девайсами (та програму лояльності за її наявності), пропонує аксесуари й додаткові послуги' }
+      ]
+    },
+    {
+      id: 'top_sales_s10_4',
+      title: 'Сценарій 2.2: Мобільний зв’язок та Домашній інтернет З покриттям ДІ (B2C/B2B)',
+      category: 'ПРОДАЖІ',
+      duration: 45,
+      description: 'Алгоритм Excite та Give More для населених пунктів із покриттям ДІ Vodafone/Vega: тарифи лінійки «3 в 1», перевірка техможливості, діючі (п. 2.2.1) та потенційні клієнти (п. 2.2.2).',
+      checklist: [
+        { id: 'ts10_4_1', text: 'Діючий клієнт (2.2.1): для мобільного питання презентує My Vodafone, для ДІ — особистий кабінет, КЦ або чат на сайті' },
+        { id: 'ts10_4_2', text: 'Діючий клієнт (2.2.1): презентує тариф «3 в 1», перевіряє техможливість і оформляє заявку; якщо не цікаво/немає ТМ — перевіряє NBO або пропонує платні послуги' },
+        { id: 'ts10_4_3', text: 'Потенційний B2C (2.2.2): презентує MNP + ТМ на «3 в 1» → MNP PoP/PrP → новий номер PoP/PrP та акції (або тільки ДІ: перевірка ТМ, переваги, заявка, особистий кабінет)' },
+        { id: 'ts10_4_4', text: 'Потенційний B2B (2.2.2): презентує MNP B2B або новий PoP та акції, виявляє потребу в IoT, озвучує переваги My Vodafone B2B WEB' },
+        { id: 'ts10_4_5', text: 'Презентує акції з девайсами (та програму лояльності за наявності), пропонує аксесуари й додаткові послуги' }
+      ]
+    },
+    {
+      id: 'top_sales_s10_5',
+      title: 'Сценарій 2.3: Продаж товарів, аксесуарів та не операторських продуктів',
+      category: 'ПРОДАЖІ',
+      duration: 35,
+      description: 'Алгоритм Excite та Give More при зверненні за гаджетами, аксесуарами або не операторськими продуктами (п. 2.3.1 діючий клієнт, п. 2.3.2 потенційний B2C/B2B).',
+      checklist: [
+        { id: 'ts10_5_1', text: 'Надає повну правдиву інформацію з основного питання та підбирає до 3 варіантів рішення з акцентом на характеристиках і вигодах' },
+        { id: 'ts10_5_2', text: 'Виявляє приховану потребу і здійснює додатковий продаж супутніх товарів та послуг із презентацією акцій' },
+        { id: 'ts10_5_3', text: 'Уточнює оператора клієнта: для діючого Vodafone (2.3.1) перевіряє NBO (першочергово My Vodafone, якщо є) або платну послугу' },
+        { id: 'ts10_5_4', text: 'Для не-клієнта (2.3.2): B2C — MNP (із перевіркою ТМ на «3 в 1» у містах із ДІ) або новий номер PoP/PrP; B2B — MNP B2B або новий PoP та акції' },
+        { id: 'ts10_5_5', text: 'Презентує My Vodafone (кілька переваг) та національні промо/акції й програму лояльності (якщо не озвучено раніше)' }
+      ]
+    },
+    {
+      id: 'top_sales_s10_6',
+      title: 'Excite: Аргументація вигод (MNP, Контракт, B2B, Передплата, ДІ)',
+      category: 'ПРОДАЖІ',
+      duration: 45,
+      description: 'Обов’язкові ключові переваги рішень із блоку «Деталі — Етап Excite» (СТ-023-4, Додаток 10) та робота із запереченнями під час презентації.',
+      checklist: [
+        { id: 'ts10_6_1', text: 'Поточний номер: пояснює переваги/економію відносно поточних умов та зручність My Vodafone (24/7 без візиту в магазин, економія часу)' },
+        { id: 'ts10_6_2', text: 'MNP: акцентує увагу на збереженні номера разом із кодом оператора та вигідних умовах перенесення до Vodafone' },
+        { id: 'ts10_6_3', text: 'Контракт B2C / міграція: безпека номера, краще наповнення, граничний ліміт/післяплата, Vodafone Bonus, деталізація; «3 в 1» — єдиний платіж та економія' },
+        { id: 'ts10_6_4', text: 'Контракт B2B / IoT: безпека номерів, ліміт на особовий рахунок, деталізація, керування через My Vodafone B2B, тарифи для IoT-пристроїв' },
+        { id: 'ts10_6_5', text: 'Нова PrP: без договору, Vodafone Bonus, контроль номерів близьких; ДІ: до 1 Гбіт/с, автономність без світла, оптоволокно, Vodafone TV, особистий кабінет' }
+      ]
+    },
+    {
+      id: 'top_sales_s10_7',
+      title: 'Give More: Виявлення прихованої потреби та допродажі (NBO/CUpS)',
+      category: 'ПРОДАЖІ',
+      duration: 40,
+      description: 'Практика виявлення прихованих потреб за профілем CRM і перелік питань із блоку «Деталі — Етап Give More» (СТ-023-4, Додаток 10) для B2C, B2B та ДІ.',
+      checklist: [
+        { id: 'ts10_7_1', text: 'Діючий мобільний клієнт: перевіряє Профіль абонента в CRM (використання ГБ), запитує про операторів дзвінків, дзвінки за кордон та роумінг' },
+        { id: 'ts10_7_2', text: 'Потенційний клієнт: уточнює MNP vs новий номер, для бізнесу чи особисто, в яких пристроях планує використовувати номер' },
+        { id: 'ts10_7_3', text: 'Домашній інтернет / «3 в 1»: уточнює пріоритети в інтернеті, актуальність ТБ та роутера 1 Гбіт/с (пояснює різницю зі 100 Мбіт/с та оренду/підбір)' },
+        { id: 'ts10_7_4', text: 'Обов’язково презентує додаткову операторську пропозицію (NBO/CUpS за пріоритетом або послуги під виявлену потребу); товари/аксесуари — за потреби' },
+        { id: 'ts10_7_5', text: 'Для B2B пропонує додінтернет, вигідний роумінг, IoT; для ДІ — оренду роутера, статичну IP-адресу' }
+      ]
+    },
+    {
+      id: 'top_sales_s10_8',
+      title: 'Deliver: Створи промоутера, завершення та критичні заборони',
+      category: 'ПРОДАЖІ',
+      duration: 30,
+      description: 'Етап Deliver (СТ-023-4, Додаток 10): резюмування домовленостей, роздаткові матеріали, коректне й емпатичне прощання та дві категоричні заборони стандарту.',
+      checklist: [
+        { id: 'ts10_8_1', text: 'Резюмує домовленості та перевіряє закриття всіх питань («Давайте підіб’ємо підсумки…», «Ми вирішили всі ваші питання?»)' },
+        { id: 'ts10_8_2', text: 'Не відволікається на інші справи, залишається ввічливим та залученим упродовж усього діалогу' },
+        { id: 'ts10_8_3', text: 'Надає необхідні матеріали та контакти (листівки з тарифами, довідка, сервісні номери)' },
+        { id: 'ts10_8_4', text: 'Коректно прощається («До побачення», «Гарного дня/вечора», «Дякуємо за візит», за бажанням — емпатична фраза завершення)' },
+        { id: 'ts10_8_5', text: 'ЗАБОРОНА №1: не озвучує інформацію про можливий дзвінок з опитуванням і не просить поставити оцінку' },
+        { id: 'ts10_8_6', text: 'ЗАБОРОНА №2: не перенаправляє клієнта в інший канал (КЦ, чат) або інший магазин (крім випадків за офіційними процедурами)' }
+      ]
+    }
+  ];
+
+  function mergeMissingSalesScriptTopics(targetTopics) {
+    const arr = Array.isArray(targetTopics) ? targetTopics : [];
+    const existingIds = new Set(arr.map(t => t.id));
+    const existingTitles = new Set(arr.map(t => String(t.title || '').trim().toLowerCase()));
+    let added = 0;
+    SALES_SCRIPT_TOPICS_V8.forEach(src => {
+      if (!existingIds.has(src.id) && !existingTitles.has(src.title.trim().toLowerCase())) {
+        arr.push(JSON.parse(JSON.stringify(src)));
+        added++;
+      }
+    });
+    return added;
+  }
+
+
   // ================= DEMO DATA =================
   function createDemoData() {
     const s1 = 'st_1', s2 = 'st_2', s3 = 'st_3';
@@ -3557,7 +3740,8 @@
             { id: 'c14', text: 'Пояснює переваги Особистого кабінету ДІ' },
             { id: 'c15', text: 'Уточнює наявність роутера 1 Гбіт/с і пояснює навіщо він потрібен' }
           ]
-        }
+        },
+        ...JSON.parse(JSON.stringify(SALES_SCRIPT_TOPICS_V8))
       ],
       meetings: [
         {
@@ -3630,7 +3814,9 @@
         }
       ],
       nonTargetTemplate: createDefaultNonTargetCriteria(),
-      nonTargetFocusLabel: 'Грудень 2026: MNP, GPON / GigaCombo, «Зв’язок у подарунок»'
+      nonTargetFocusLabel: 'Грудень 2026: MNP, GPON / GigaCombo, «Зв’язок у подарунок»',
+      auditReportHistory: [],
+      salesScriptTopicsV8Added: true
     };
   }
 
@@ -3654,15 +3840,28 @@
       const nonTargetFocusLabel = typeof parsed.nonTargetFocusLabel === 'string'
         ? parsed.nonTargetFocusLabel
         : '';
-      return {
+      const topics = Array.isArray(parsed.topics) ? parsed.topics : [];
+      const auditReportHistory = Array.isArray(parsed.auditReportHistory) ? parsed.auditReportHistory : [];
+      let salesScriptTopicsV8Added = !!parsed.salesScriptTopicsV8Added;
+      if (!salesScriptTopicsV8Added) {
+        mergeMissingSalesScriptTopics(topics);
+        salesScriptTopicsV8Added = true;
+      }
+      const hydrated = {
         stores: Array.isArray(parsed.stores) ? parsed.stores : [],
         employees: Array.isArray(parsed.employees) ? parsed.employees : [],
-        topics: Array.isArray(parsed.topics) ? parsed.topics : [],
+        topics,
         meetings,
         standaloneAudits,
         nonTargetTemplate,
-        nonTargetFocusLabel
+        nonTargetFocusLabel,
+        auditReportHistory,
+        salesScriptTopicsV8Added
       };
+      if (!parsed.salesScriptTopicsV8Added) {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(hydrated));
+      }
+      return hydrated;
     } catch (e) {
       return createDemoData();
     }
@@ -5544,6 +5743,32 @@
     });
   };
 
+  window.restoreSalesScriptTopics = function() {
+    const added = mergeMissingSalesScriptTopics(state.data.topics);
+    state.data.salesScriptTopicsV8Added = true;
+    saveData();
+    render();
+    if (added > 0) {
+      showToast(`Додано ${added} тематик у категорію «ПРОДАЖІ»`);
+    } else {
+      showToast('Усі 8 тематик за Додатком 10 вже присутні');
+    }
+  };
+
+  window.confirmClearAuditReportHistory = function() {
+    openConfirmModal(
+      'Очистити історію звітів оцінювання?',
+      'Збережені знімки PDF-звітів буде видалено. Самі зустрічі та анкети залишаться без змін.',
+      () => {
+        state.data.auditReportHistory = [];
+        saveData();
+        closeModal();
+        render();
+        showToast('Історію звітів очищено');
+      }
+    );
+  };
+
   function renderSettingsTab() {
     const totalMins = state.data.meetings.reduce((s, m) => s + (Number(m.duration) || 0), 0);
     const totalConsults = getAllConsultationRecords().length;
@@ -5613,6 +5838,29 @@
           </div>
           ${ICONS.chevronRight}
         </button>
+
+        <button class="settings-row" type="button" onclick="restoreSalesScriptTopics()">
+          <div class="settings-row-left">
+            <span class="settings-icon" style="background:var(--purple-soft);color:var(--purple);">${ICONS.checklist}</span>
+            <div>
+              <div style="font-weight:600;">Тематики «ПРОДАЖІ» (СТ-023-4, Додаток 10)</div>
+              <div style="font-size:12px;color:var(--text-secondary);">Додати відсутні теми за скриптом B2B+B2C (існуючі не перезаписуються)</div>
+            </div>
+          </div>
+          ${ICONS.chevronRight}
+        </button>
+
+        ${(state.data.auditReportHistory || []).length ? `
+          <button class="settings-row" type="button" onclick="confirmClearAuditReportHistory()">
+            <div class="settings-row-left">
+              <span class="settings-icon" style="background:var(--surface-2);color:var(--text-secondary);">${ICONS.trash}</span>
+              <div>
+                <div style="font-weight:600;">Очистити історію звітів оцінювання (${state.data.auditReportHistory.length})</div>
+                <div style="font-size:12px;color:var(--text-secondary);">Динаміка продовжить рахуватись за попередніми датами/місяцями анкет</div>
+              </div>
+            </div>
+          </button>
+        ` : ''}
       </div>
 
       <div class="settings-group">
@@ -7236,6 +7484,9 @@
         if (Array.isArray(state.data.standaloneAudits)) {
           state.data.standaloneAudits = state.data.standaloneAudits.filter(a => a.storeId !== storeId && !empIds.has(a.employeeId));
         }
+        if (Array.isArray(state.data.auditReportHistory)) {
+          state.data.auditReportHistory = state.data.auditReportHistory.filter(h => h.storeId !== storeId && !empIds.has(h.employeeId));
+        }
         if (state.selectedStoreId === storeId) state.selectedStoreId = 'all';
         if (state.activeStoreDetailId === storeId) state.activeStoreDetailId = null;
         saveData();
@@ -7452,6 +7703,9 @@
       if (Array.isArray(state.data.standaloneAudits)) {
         state.data.standaloneAudits = state.data.standaloneAudits.filter(a => a.employeeId !== empId);
       }
+      if (Array.isArray(state.data.auditReportHistory)) {
+        state.data.auditReportHistory = state.data.auditReportHistory.filter(h => h.employeeId !== empId);
+      }
       if (state.topicEmployeeId === empId) state.topicEmployeeId = 'all';
       if (state.auditEmployeeId === empId) state.auditEmployeeId = 'all';
       saveData();
@@ -7641,7 +7895,7 @@
 
   window.confirmClearAll = function() {
     openConfirmModal('Очистити всі дані?', 'Усі магазини, співробітники, тематики, зустрічі та анкети буде видалено.', () => {
-      state.data = { stores: [], employees: [], topics: [], meetings: [], standaloneAudits: [], nonTargetTemplate: createDefaultNonTargetCriteria(), nonTargetFocusLabel: '' };
+      state.data = { stores: [], employees: [], topics: [], meetings: [], standaloneAudits: [], nonTargetTemplate: createDefaultNonTargetCriteria(), nonTargetFocusLabel: '', auditReportHistory: [], salesScriptTopicsV8Added: true };
       state.selectedStoreId = 'all';
       state.topicEmployeeId = 'all';
       state.auditEmployeeId = 'all';
@@ -8795,6 +9049,155 @@
   };
 
 
+  // ================= AUDIT REPORT HISTORY & 3-REPORT DYNAMICS ENGINE =================
+  function makeAuditReportKey(scope, storeId, employeeId, periodType, periodValue) {
+    return `${scope}|${storeId || ''}|${scope === 'employee' ? (employeeId || '') : 'all'}|${periodType}|${periodValue || ''}`;
+  }
+
+  function formatShortPeriodLabel(periodType, periodValue) {
+    if (!periodValue) return '—';
+    if (periodType === 'day') {
+      const p = String(periodValue).split('-');
+      return p.length === 3 ? `${p[2]}.${p[1]}` : String(periodValue);
+    }
+    if (/^\d{4}-\d{2}$/.test(String(periodValue))) {
+      const [y, m] = String(periodValue).split('-');
+      const shortNames = ['Січ', 'Лют', 'Бер', 'Кві', 'Тра', 'Чер', 'Лип', 'Сер', 'Вер', 'Жов', 'Лис', 'Гру'];
+      return `${shortNames[parseInt(m, 10) - 1] || m} ${y.slice(2)}`;
+    }
+    return String(periodValue);
+  }
+
+  function buildAuditReportSnapshot(scope, storeId, employeeId, periodType, periodValue, agg, origin = 'saved_report') {
+    const blocks = {};
+    AUDIT_BLOCKS.forEach(b => {
+      const v = agg.blocks?.[b.id]?.pct;
+      blocks[b.id] = (v !== null && v !== undefined && Number.isFinite(Number(v))) ? Number(v) : null;
+    });
+    const closePct = agg.closeTotal ? Math.round((agg.closeYes / agg.closeTotal) * 100) : null;
+    const periodLabel = periodType === 'day' ? formatDate(periodValue) : formatMonthLabel(periodValue);
+    return {
+      id: uid('arpt'),
+      key: makeAuditReportKey(scope, storeId, employeeId, periodType, periodValue),
+      scope,
+      storeId: storeId || '',
+      employeeId: scope === 'employee' ? (employeeId || '') : '',
+      periodType,
+      periodValue: periodValue || '',
+      periodLabel,
+      shortLabel: formatShortPeriodLabel(periodType, periodValue),
+      createdAt: new Date().toISOString(),
+      origin,
+      count: agg.count || 0,
+      standaloneCount: agg.standaloneCount || 0,
+      meetingCount: agg.meetingCount || 0,
+      avgPct: agg.avgPct !== null && agg.avgPct !== undefined ? Number(agg.avgPct) : null,
+      closePct,
+      avgNeedScore: agg.avgNeedScore !== null && agg.avgNeedScore !== undefined ? Number(agg.avgNeedScore) : null,
+      zeroedCount: agg.zeroedCount || 0,
+      blocks
+    };
+  }
+
+  function saveAuditReportSnapshot(snapshot) {
+    if (!Array.isArray(state.data.auditReportHistory)) state.data.auditReportHistory = [];
+    const idx = state.data.auditReportHistory.findIndex(h => h.key === snapshot.key);
+    if (idx >= 0) {
+      state.data.auditReportHistory[idx] = { ...snapshot, id: state.data.auditReportHistory[idx].id || snapshot.id };
+    } else {
+      state.data.auditReportHistory.unshift(snapshot);
+    }
+    if (state.data.auditReportHistory.length > 200) {
+      state.data.auditReportHistory = state.data.auditReportHistory.slice(0, 200);
+    }
+    saveData();
+  }
+
+  function getPreviousAuditReports(dr) {
+    const scope = dr.scope;
+    const storeId = dr.storeId;
+    const empId = scope === 'employee' ? dr.employeeId : 'all';
+    const periodType = dr.period;
+    const currentPeriodValue = periodType === 'day' ? dr.day : dr.month;
+    const currentKey = makeAuditReportKey(scope, storeId, empId, periodType, currentPeriodValue);
+
+    const historyArr = Array.isArray(state.data.auditReportHistory) ? state.data.auditReportHistory : [];
+
+    // 1. Saved snapshots strictly matching scope + target + periodType and earlier than currentPeriodValue
+    const savedMatches = historyArr
+      .filter(h =>
+        h &&
+        h.key !== currentKey &&
+        h.scope === scope &&
+        h.storeId === storeId &&
+        (scope !== 'employee' || h.employeeId === empId) &&
+        h.periodType === periodType &&
+        h.periodValue &&
+        h.periodValue < currentPeriodValue
+      )
+      .sort((a, b) => String(b.periodValue).localeCompare(String(a.periodValue)));
+
+    const picked = [];
+    const usedPeriods = new Set([currentPeriodValue]);
+    savedMatches.forEach(h => {
+      if (picked.length < 3 && !usedPeriods.has(h.periodValue)) {
+        usedPeriods.add(h.periodValue);
+        picked.push({
+          ...h,
+          shortLabel: h.shortLabel || formatShortPeriodLabel(periodType, h.periodValue),
+          periodLabel: h.periodLabel || (periodType === 'day' ? formatDate(h.periodValue) : formatMonthLabel(h.periodValue)),
+          origin: 'saved_report'
+        });
+      }
+    });
+
+    // 2. If fewer than 3 saved snapshots exist, supplement from actual earlier evaluation periods
+    if (picked.length < 3) {
+      const allTargetRecs = getAllConsultationRecords({
+        storeId,
+        employeeId: scope === 'employee' ? empId : 'all'
+      });
+      const periodBuckets = new Map();
+      allTargetRecs.forEach(rec => {
+        const pv = periodType === 'day' ? rec.date : String(rec.date || '').slice(0, 7);
+        if (!pv || pv >= currentPeriodValue || usedPeriods.has(pv)) return;
+        if (!periodBuckets.has(pv)) periodBuckets.set(pv, []);
+        periodBuckets.get(pv).push(rec);
+      });
+      const sortedPriorPeriods = [...periodBuckets.keys()].sort((a, b) => b.localeCompare(a));
+      sortedPriorPeriods.forEach(pv => {
+        if (picked.length < 3) {
+          usedPeriods.add(pv);
+          const pAgg = aggregateConsultations(periodBuckets.get(pv));
+          picked.push(buildAuditReportSnapshot(scope, storeId, empId, periodType, pv, pAgg, 'auto_period'));
+        }
+      });
+    }
+
+    // Re-sort chronologically (oldest -> newest prior report)
+    picked.sort((a, b) => String(a.periodValue).localeCompare(String(b.periodValue)));
+    return picked;
+  }
+
+  function formatDeltaInfo(curVal, prevVal, unit = 'п.п.', invertGood = false) {
+    if (curVal === null || curVal === undefined || prevVal === null || prevVal === undefined) {
+      return { text: '—', tone: 'gray', diff: null };
+    }
+    const diff = Math.round((Number(curVal) - Number(prevVal)) * 10) / 10;
+    if (diff === 0) {
+      return { text: `0 ${unit}`.trim(), tone: 'gray', diff: 0 };
+    }
+    const sign = diff > 0 ? '+' : '';
+    const arrow = diff > 0 ? '▲' : '▼';
+    const isGood = invertGood ? (diff < 0) : (diff > 0);
+    return {
+      text: `${sign}${diff}${unit ? ' ' + unit : ''} ${arrow}`,
+      tone: isGood ? 'green' : 'red',
+      diff
+    };
+  }
+
+
   // ================= VISUAL AUDIT PDF REPORT (STORE / EMPLOYEE • DAY / MONTH) =================
   window.openAuditPdfReportModal = function(prefill = null) {
     const pf = prefill || {};
@@ -8951,6 +9354,45 @@
       </div>
 
       ${previewHtml}
+
+      ${(() => {
+        if (!matched.length) return '';
+        const prevList = getPreviousAuditReports(dr);
+        if (!prevList.length) {
+          return `
+            <div class="trend-preview-box">
+              <div class="trend-preview-head">
+                <span>Динаміка з попередніми 3 звітами</span>
+                <span class="badge badge-gray">0 з 3</span>
+              </div>
+              <div class="trend-note" style="margin-top:0;">
+                Це перший звіт/період для цього вибору. Після збереження наступні звіти автоматично покажуть порівняння з 3 попередніми.
+              </div>
+            </div>
+          `;
+        }
+        const lastPrev = prevList[prevList.length - 1];
+        const dInfo = formatDeltaInfo(agg.avgPct, lastPrev.avgPct, 'п.п.');
+        const savedCnt = prevList.filter(x => x.origin === 'saved_report').length;
+        const autoCnt = prevList.length - savedCnt;
+        const sourceParts = [];
+        if (savedCnt) sourceParts.push(`збережених звітів: ${savedCnt}`);
+        if (autoCnt) sourceParts.push(`за попередніми ${dr.period === 'day' ? 'днями' : 'місяцями'}: ${autoCnt}`);
+
+        return `
+          <div class="trend-preview-box">
+            <div class="trend-preview-head">
+              <span>Динаміка з попередніми звітами (${prevList.length} з 3)</span>
+              <span class="badge ${toneBadgeClass(dInfo.tone)}">${esc(dInfo.text)}</span>
+            </div>
+            <div class="trend-chips-row">
+              ${prevList.map(pr => `<span class="trend-chip">${esc(pr.shortLabel)}: <strong>${pr.avgPct !== null ? pr.avgPct + '%' : '—'}</strong></span>`).join('')}
+              <span class="trend-chip current">${esc(formatShortPeriodLabel(dr.period, pVal))}: <strong>${agg.avgPct}%</strong></span>
+            </div>
+            <div class="trend-note">Джерело порівняння — ${sourceParts.join(', ')}. Детальна таблиця та графік додадуться у PDF.</div>
+          </div>
+        `;
+      })()}
 
       <button type="button" class="btn btn-primary btn-block" onclick="exportAuditReportPDF()" ${matched.length === 0 ? 'style="opacity:0.55;"' : ''}>
         ${ICONS.download} Сформувати візуальний PDF-звіт
@@ -9193,6 +9635,227 @@
         ctx.globalAlpha = 1;
       });
       y += qH + 26;
+
+      // ===== DYNAMICS VS PREVIOUS 3 REPORTS (CHART + METRICS TABLE) =====
+      const currentSnapshot = buildAuditReportSnapshot(dr.scope, store.id, dr.scope === 'employee' ? emp.id : 'all', dr.period, pVal, agg, 'current');
+      const prevReports = getPreviousAuditReports(dr); // chronological: oldest -> newest prior (max 3)
+
+      if (prevReports.length === 0) {
+        ensureSpace(92);
+        rRect(M, y, CW, 72, 14, PAL.blue.bg, PAL.blue.bd, 1.5);
+        ctx.fillStyle = PAL.blue.fg;
+        ctx.font = `700 18px ${FONT}`;
+        ctx.fillText('Динаміка з попередніми 3 звітами', M + 22, y + 30);
+        ctx.font = `500 15px ${FONT}`;
+        ctx.fillText('Це перший звіт/період для цього вибору. Подальші звіти автоматично порівнюватимуться з 3 попередніми.', M + 22, y + 54);
+        y += 92;
+      } else {
+        const series = [...prevReports, currentSnapshot]; // length 2..4
+        const immediatePrev = prevReports[prevReports.length - 1];
+        const prevValidScores = prevReports.map(p => p.avgPct).filter(v => v !== null && v !== undefined && Number.isFinite(Number(v)));
+        const avgPrev3 = prevValidScores.length ? Math.round((prevValidScores.reduce((a, b) => a + b, 0) / prevValidScores.length) * 10) / 10 : null;
+        const dPrev = formatDeltaInfo(currentSnapshot.avgPct, immediatePrev.avgPct, 'п.п.');
+        const dAvg3 = formatDeltaInfo(currentSnapshot.avgPct, avgPrev3, 'п.п.');
+
+        const rightInfo = prevReports.length < 3
+          ? `Знайдено ${prevReports.length} з 3 попер. ${dr.period === 'day' ? 'днів/звітів' : 'міс./звітів'}`
+          : 'Порівняння з 3 попередніми звітами';
+        ensureSpace(300);
+        drawSectionTitle('Динаміка результатів (з попередніми 3 звітами)', rightInfo);
+
+        // Chart card with vertical bars + trend polyline + delta pills
+        const dChartH = 254;
+        rRect(M, y, CW, dChartH, 16, PAL.card, PAL.border, 1.5);
+
+        // Delta summary badges inside top of card (measured accurately, with wrapping guard)
+        let dx = M + 22;
+        const b1Txt = `Δ до попер. (${immediatePrev.shortLabel}): ${dPrev.text}`;
+        const b1W = drawBadge(b1Txt, dx, y + 14, PAL[dPrev.tone], 15, 13, 28);
+        dx += b1W + 10;
+        let dpT = 76;
+        if (prevReports.length >= 2 && avgPrev3 !== null) {
+          const b2Txt = `Δ до сер. ${prevReports.length} попер. (${avgPrev3}%): ${dAvg3.text}`;
+          ctx.font = `700 15px ${FONT}`;
+          const b2EstW = ctx.measureText(b2Txt).width + 26;
+          if (dx + b2EstW <= W - M - 18) {
+            drawBadge(b2Txt, dx, y + 14, PAL[dAvg3.tone], 15, 13, 28);
+          } else {
+            drawBadge(b2Txt, M + 22, y + 48, PAL[dAvg3.tone], 15, 13, 28);
+            dpT = 104;
+          }
+        }
+
+        const dpL = 62, dpR = 36, dpB = 46;
+        const plotX = M + dpL;
+        const plotY = y + dpT;
+        const plotW = CW - dpL - dpR;
+        const plotH = dChartH - dpT - dpB;
+
+        [0, 50, 70, 90, 100].forEach(lvl => {
+          const ly = plotY + plotH * (1 - lvl / 100);
+          ctx.save();
+          ctx.strokeStyle = lvl === 90 ? '#86EFAC' : (lvl === 70 ? '#FCD34D' : PAL.border);
+          ctx.lineWidth = (lvl === 90 || lvl === 70) ? 1.4 : 1;
+          if (lvl === 90 || lvl === 70 || lvl === 50) ctx.setLineDash([6, 4]);
+          ctx.beginPath(); ctx.moveTo(plotX, ly); ctx.lineTo(plotX + plotW, ly); ctx.stroke();
+          ctx.restore();
+          ctx.fillStyle = PAL.muted;
+          ctx.font = `600 12px ${FONT}`;
+          ctx.textAlign = 'right';
+          ctx.fillText(`${lvl}%`, plotX - 10, ly + 4);
+          ctx.textAlign = 'left';
+        });
+
+        const sn = series.length;
+        const slotW = plotW / sn;
+        const barW = Math.min(104, Math.max(54, slotW * 0.44));
+        const points = [];
+
+        series.forEach((sp, sIdx) => {
+          const isCur = sIdx === sn - 1;
+          const pct = sp.avgPct !== null ? Math.max(0, Math.min(100, sp.avgPct)) : 0;
+          const cx = plotX + slotW * sIdx + slotW / 2;
+          const bh = Math.max(4, plotH * (pct / 100));
+          const by = plotY + plotH - bh;
+          const pal = PAL[sp.avgPct !== null ? scoreTone(sp.avgPct) : 'gray'];
+          points.push({ x: cx, y: by });
+
+          if (isCur) {
+            rRect(cx - barW / 2, by, barW, bh, 8, pal.bar, PAL.navy, 2.2);
+          } else {
+            ctx.save();
+            ctx.globalAlpha = 0.62;
+            rRect(cx - barW / 2, by, barW, bh, 8, pal.bar, pal.fg, 1);
+            ctx.restore();
+          }
+
+          ctx.textAlign = 'center';
+          ctx.fillStyle = isCur ? PAL.text : pal.fg;
+          ctx.font = `${isCur ? '800 18px' : '700 15px'} ${FONT}`;
+          ctx.fillText(sp.avgPct !== null ? `${sp.avgPct}%` : '—', cx, Math.max(plotY - 6, by - 8));
+
+          ctx.fillStyle = isCur ? PAL.navy : PAL.muted;
+          ctx.font = `${isCur ? '800 14px' : '600 13px'} ${FONT}`;
+          ctx.fillText(isCur ? `${sp.shortLabel} (Пот.)` : sp.shortLabel, cx, plotY + plotH + 20);
+          ctx.fillStyle = PAL.muted;
+          ctx.font = `500 12px ${FONT}`;
+          const tag = isCur ? `${sp.count} конс.` : (sp.origin === 'saved_report' ? `${sp.count} • звіт` : `${sp.count} • період`);
+          ctx.fillText(tag, cx, plotY + plotH + 36);
+          ctx.textAlign = 'left';
+        });
+
+        // Trend polyline connecting tops
+        if (points.length >= 2) {
+          ctx.save();
+          ctx.strokeStyle = PAL.navy;
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.moveTo(points[0].x, points[0].y);
+          for (let pi = 1; pi < points.length; pi++) ctx.lineTo(points[pi].x, points[pi].y);
+          ctx.stroke();
+          points.forEach((pt, pi) => {
+            ctx.beginPath();
+            ctx.arc(pt.x, pt.y, pi === points.length - 1 ? 6 : 4.5, 0, Math.PI * 2);
+            ctx.fillStyle = pi === points.length - 1 ? PAL.crimson : '#FFFFFF';
+            ctx.fill();
+            ctx.strokeStyle = PAL.navy;
+            ctx.lineWidth = 2;
+            ctx.stroke();
+          });
+          ctx.restore();
+        }
+
+        y += dChartH + 14;
+
+        // Detailed dynamics comparison table (summary + all 7 blocks)
+        const tblRowsSpec = [
+          { label: 'Середній бал (%)', getter: s => s.avgPct, fmt: v => v !== null ? `${v}%` : '—', unit: 'п.п.', bold: true },
+          { label: 'К-сть консультацій', getter: s => s.count, fmt: v => v !== null ? `${v}` : '—', unit: '', bold: false, neutral: true },
+          { label: 'Закриття угоди (%)', getter: s => s.closePct, fmt: v => v !== null ? `${v}%` : '—', unit: 'п.п.', bold: false },
+          { label: 'Глибина потреб (/10)', getter: s => s.avgNeedScore, fmt: v => v !== null ? `${v}/10` : '—', unit: '', bold: false },
+          { label: 'Обнулення (мова)', getter: s => s.zeroedCount, fmt: v => v !== null ? `${v}` : '—', unit: '', invert: true, bold: false }
+        ];
+        AUDIT_BLOCKS.forEach(b => {
+          tblRowsSpec.push({
+            label: b.title,
+            getter: s => s.blocks?.[b.id] ?? null,
+            fmt: v => (v !== null && v !== undefined) ? `${v}%` : '—',
+            unit: 'п.п.',
+            bold: false
+          });
+        });
+
+        // Dynamic column x-positions for 1..3 prior + Current + Delta
+        const colLabelW = 310;
+        const colDeltaW = 160;
+        const dataAreaW = CW - colLabelW - colDeltaW;
+        const dynColW = dataAreaW / series.length;
+        const tblRowH = 34;
+
+        const drawDynTblHdr = () => {
+          rRect(M, y, CW, 40, 9, PAL.navy, null);
+          ctx.fillStyle = '#FFFFFF';
+          ctx.font = `700 15px ${FONT}`;
+          ctx.fillText('Показник', M + 16, y + 25);
+          ctx.textAlign = 'center';
+          series.forEach((sp, si) => {
+            const isCur = si === series.length - 1;
+            const cx = M + colLabelW + si * dynColW + dynColW / 2;
+            ctx.fillStyle = isCur ? '#FEF08A' : '#E2E8F0';
+            ctx.fillText(isCur ? `${sp.shortLabel}*` : sp.shortLabel, cx, y + 25);
+          });
+          ctx.fillStyle = '#FFFFFF';
+          ctx.fillText('Δ (до попер.)', M + colLabelW + dataAreaW + colDeltaW / 2, y + 25);
+          ctx.textAlign = 'left';
+          y += 42;
+        };
+
+        ensureSpace(44 + tblRowsSpec.length * tblRowH + 34);
+        drawDynTblHdr();
+
+        tblRowsSpec.forEach((tr, ri) => {
+          if (y + tblRowH > H - 82) { startPage(false); drawDynTblHdr(); }
+          const bg = tr.bold ? '#EFF6FF' : (ri % 2 === 0 ? PAL.card : PAL.light);
+          rRect(M, y, CW, tblRowH - 2, 6, bg, PAL.border, 0.8);
+
+          ctx.fillStyle = tr.bold ? PAL.navy : PAL.text;
+          ctx.font = `${tr.bold ? '800' : '600'} 14px ${FONT}`;
+          ctx.fillText(truncText(tr.label, colLabelW - 22, `${tr.bold ? '800' : '600'} 14px ${FONT}`), M + 14, y + 21);
+
+          ctx.textAlign = 'center';
+          series.forEach((sp, si) => {
+            const isCur = si === series.length - 1;
+            const val = tr.getter(sp);
+            const cx = M + colLabelW + si * dynColW + dynColW / 2;
+            ctx.fillStyle = isCur ? PAL.navy : PAL.muted;
+            ctx.font = `${(isCur || tr.bold) ? '800' : '600'} 14px ${FONT}`;
+            ctx.fillText(tr.fmt(val), cx, y + 21);
+          });
+
+          const curV = tr.getter(currentSnapshot);
+          const prvV = tr.getter(immediatePrev);
+          const d = formatDeltaInfo(curV, prvV, tr.unit, !!tr.invert);
+          const dColor = tr.neutral ? PAL.muted : (PAL[d.tone]?.fg || PAL.muted);
+          ctx.fillStyle = dColor;
+          ctx.font = `700 13.5px ${FONT}`;
+          ctx.fillText(d.text, M + colLabelW + dataAreaW + colDeltaW / 2, y + 21);
+          ctx.textAlign = 'left';
+
+          y += tblRowH;
+        });
+
+        // Footnote explaining sources
+        const hasSaved = prevReports.some(x => x.origin === 'saved_report');
+        const hasAuto = prevReports.some(x => x.origin === 'auto_period');
+        let noteTxt = '* Поточний звіт. ';
+        if (hasSaved && hasAuto) noteTxt += 'Попередні дані поєднані зі збережених PDF-звітів («звіт») та фактичних попередніх періодів анкет («період»).';
+        else if (hasSaved) noteTxt += 'Порівняння виконано зі збереженими попередніми PDF-звітами.';
+        else noteTxt += `Порівняння автоматично розраховано за фактичними попередніми ${dr.period === 'day' ? 'днями' : 'місяцями'} анкет.`;
+        ctx.fillStyle = PAL.muted;
+        ctx.font = `500 12.5px ${FONT}`;
+        ctx.fillText(truncText(noteTxt, CW, `500 12.5px ${FONT}`), M + 4, y + 16);
+        y += 30;
+      }
 
       // ===== 7 STANDARDS BLOCK BARS =====
       drawSectionTitle('Виконання за 7 стандартами якості', 'Пороги: 90%+ / 70–89% / <70%');
@@ -9565,8 +10228,9 @@
       const fname = `audyt_${who}_${pVal || todayStr()}.pdf`;
       const res = await shareOrDownloadBlob(fname, pdfBlob, 'application/pdf');
       if (res !== 'cancelled') {
+        saveAuditReportSnapshot({ ...currentSnapshot, origin: 'saved_report' });
         closeModal();
-        showToast(res === 'shared' ? 'PDF-звіт з оцінок готовий до відправки' : 'PDF-звіт з оцінок збережено');
+        showToast(res === 'shared' ? 'PDF-звіт з оцінок готовий до відправки (збережено в історію)' : 'PDF-звіт з оцінок збережено (в історію динаміки)');
       }
     } catch (err) {
       console.error(err);
@@ -9716,7 +10380,9 @@
           nonTargetTemplate: (Array.isArray(parsed.nonTargetTemplate) && parsed.nonTargetTemplate.length > 0)
             ? parsed.nonTargetTemplate
             : createDefaultNonTargetCriteria(),
-          nonTargetFocusLabel: typeof parsed.nonTargetFocusLabel === 'string' ? parsed.nonTargetFocusLabel : ''
+          nonTargetFocusLabel: typeof parsed.nonTargetFocusLabel === 'string' ? parsed.nonTargetFocusLabel : '',
+          auditReportHistory: Array.isArray(parsed.auditReportHistory) ? parsed.auditReportHistory : [],
+          salesScriptTopicsV8Added: !!parsed.salesScriptTopicsV8Added
         };
         state.selectedStoreId = 'all';
         state.topicEmployeeId = 'all';
