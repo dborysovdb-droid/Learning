@@ -1617,6 +1617,74 @@
       background: var(--orange-soft);
     }
 
+
+    /* ================= V7 NON-TARGET SCENARIO & TEMPLATE EDITOR ================= */
+    .criterion-actions {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+
+    .nt-edit-row {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      padding: 11px 12px;
+      border-radius: 12px;
+      background: var(--surface-2);
+      border: 0.5px solid var(--border);
+      margin-bottom: 8px;
+    }
+    .nt-edit-row:last-child { margin-bottom: 0; }
+
+    .nt-order-btns {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      flex-shrink: 0;
+    }
+    .nt-order-btn {
+      width: 26px;
+      height: 22px;
+      border-radius: 6px;
+      border: 0.5px solid var(--border);
+      background: var(--surface);
+      color: var(--text-secondary);
+      font-size: 10px;
+      line-height: 1;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      padding: 0;
+    }
+    .nt-order-btn:disabled {
+      opacity: 0.3;
+      cursor: default;
+    }
+
+    .check-inline-label {
+      display: flex;
+      align-items: flex-start;
+      gap: 9px;
+      font-size: 13.5px;
+      color: var(--text);
+      cursor: pointer;
+      padding: 8px 10px;
+      border-radius: 10px;
+      background: var(--surface-2);
+      border: 0.5px solid var(--border);
+      margin-top: 8px;
+    }
+    .check-inline-label input[type="checkbox"] {
+      width: 18px;
+      height: 18px;
+      accent-color: var(--primary);
+      margin: 1px 0 0;
+      flex-shrink: 0;
+    }
+
 </style>
 </head>
 <body>
@@ -2133,8 +2201,86 @@
         },
         ...COMMON_APPEARANCE
       ]
+    },
+
+    NON_TARGET: {
+      code: 'NT',
+      short: 'Нецільовий',
+      name: 'Нецільовий запит клієнта',
+      desc: 'Купівля аксесуарів, телефону, поповнення в терміналі тощо + фокусні пропозиції місяця (пункти можна додавати та редагувати).',
+      isEditable: true,
+      hasNonTargetRequest: true,
+      criteria: [
+        ...COMMON_CONNECT,
+        {
+          id: 'nt_disc_context', block: 'discover', weight: 5, allowNA: true,
+          title: 'Уточнив запит та делікатно виявив додаткову потребу',
+          hint: 'При купівлі аксесуара/телефону чи поповненні в терміналі поцікавився оператором або супутньою потребою.'
+        },
+        {
+          id: 'nt_focus_1', block: 'give_more', weight: 10, allowNA: true,
+          title: 'Фокусна пропозиція: MNP / тарифний план Vodafone',
+          hint: 'Коротко уточнив поточного оператора та озвучив вигоду перенесення номера або актуального тарифу.'
+        },
+        {
+          id: 'nt_focus_2', block: 'give_more', weight: 10, allowNA: true,
+          title: 'Фокусна пропозиція: Інтернет для дому (GPON) / GigaCombo',
+          hint: 'Запропонував перевірити техможливість гігабітного інтернету чи пакету «3-в-1» GigaCombo.'
+        },
+        {
+          id: 'nt_focus_3', block: 'give_more', weight: 10, allowNA: true,
+          title: 'Фокусна пропозиція: «Зв’язок у подарунок» / допродаж аксесуарів',
+          hint: 'При купівлі телефону або аксесуара озвучив актуальну акцію чи запропонував супутній товар (скло, чохол, зарядка).'
+        },
+        {
+          id: 'nt_focus_4', block: 'give_more', weight: 10, allowNA: true,
+          title: 'Перевірка персональних пропозицій (CUpS / NBO) або My Vodafone',
+          hint: 'Озвучив персональну пропозицію або коротко показав переваги застосунку My Vodafone.'
+        },
+        {
+          id: 'nt_del_summary', block: 'deliver', weight: 5, allowNA: false,
+          title: 'Переконався, що питань не залишилось, і коректно попрощався',
+          hint: '«Можу ще чимось допомогти?», «Гарного дня/вечора», «До побачення», «Дякуємо за візит».'
+        },
+        {
+          id: 'nt_atm_focus', block: 'atmosphere', weight: 5, allowNA: false,
+          title: 'Ввічливість, залученість та увага до клієнта',
+          hint: 'Не відволікався на гаджети чи сторонні розмови навіть під час короткого візиту.'
+        },
+        ...COMMON_APPEARANCE
+      ]
     }
   };
+
+  const NON_TARGET_REQUEST_CHIPS = [
+    'Аксесуар',
+    'Телефон / гаджет',
+    'Термінал / поповнення',
+    'Заміна SIM',
+    'Сервісне питання',
+    'Інше'
+  ];
+
+  function createDefaultNonTargetCriteria() {
+    return JSON.parse(JSON.stringify(SCENARIOS.NON_TARGET.criteria));
+  }
+
+  function getNonTargetTemplate() {
+    if (state?.data && Array.isArray(state.data.nonTargetTemplate) && state.data.nonTargetTemplate.length > 0) {
+      return state.data.nonTargetTemplate;
+    }
+    return createDefaultNonTargetCriteria();
+  }
+
+  function getScenarioCriteria(scenarioKey, consult = null) {
+    if (scenarioKey === 'NON_TARGET') {
+      if (consult && Array.isArray(consult.criteriaSnapshot) && consult.criteriaSnapshot.length > 0) {
+        return consult.criteriaSnapshot;
+      }
+      return getNonTargetTemplate();
+    }
+    return (SCENARIOS[scenarioKey] || SCENARIOS.S2D).criteria;
+  }
 
   const FIRST_TARIFF_LABELS = {
     contract_first: 'Спочатку контракт, потім передплата',
@@ -3188,17 +3334,20 @@
   }
 
   // ================= AUDIT EVALUATION ENGINE =================
-  function makeDefaultAnswers(scenarioKey, fillVal = 'yes') {
-    const sc = SCENARIOS[scenarioKey] || SCENARIOS.S2D;
+  function makeDefaultAnswers(scenarioKey, fillVal = 'yes', customCriteria = null) {
+    const criteria = Array.isArray(customCriteria) && customCriteria.length
+      ? customCriteria
+      : getScenarioCriteria(scenarioKey);
     const answers = {};
-    sc.criteria.forEach(c => { answers[c.id] = fillVal; });
+    criteria.forEach(c => { answers[c.id] = fillVal; });
     return answers;
   }
 
   function evaluateConsultation(consult) {
     const sc = SCENARIOS[consult.scenario] || SCENARIOS.S2D;
+    const criteriaList = getScenarioCriteria(consult.scenario, consult);
     const answers = consult.answers || {};
-    const zeroed = answers.connect_ukr === 'no';
+    const zeroed = criteriaList.some(crit => crit.zeroOut && answers[crit.id] === 'no');
 
     let earned = 0;
     let possible = 0;
@@ -3206,20 +3355,22 @@
     AUDIT_BLOCKS.forEach(b => { blockTotals[b.id] = { earned: 0, possible: 0, pct: null }; });
     const failed = [];
 
-    sc.criteria.forEach(crit => {
+    criteriaList.forEach(crit => {
+      const blk = blockTotals[crit.block] ? crit.block : 'give_more';
       const ans = answers[crit.id];
       if (ans === 'na' && crit.allowNA) return;
-      possible += crit.weight;
-      blockTotals[crit.block].possible += crit.weight;
+      const w = Math.max(0, Number(crit.weight) || 0);
+      possible += w;
+      blockTotals[blk].possible += w;
       if (ans === 'yes') {
-        earned += crit.weight;
-        blockTotals[crit.block].earned += crit.weight;
+        earned += w;
+        blockTotals[blk].earned += w;
       } else {
         failed.push({
           id: crit.id,
-          block: crit.block,
+          block: blk,
           title: crit.title,
-          weight: crit.weight,
+          weight: w,
           zeroOut: !!crit.zeroOut
         });
       }
@@ -3477,7 +3628,9 @@
           clientObjection: 'Дорого',
           comment: 'Добре виявила потребу та першою запропонувала контракт. Забула озвучити знижку на контракт на 6 міс. / Тарифні канікули.'
         }
-      ]
+      ],
+      nonTargetTemplate: createDefaultNonTargetCriteria(),
+      nonTargetFocusLabel: 'Грудень 2026: MNP, GPON / GigaCombo, «Зв’язок у подарунок»'
     };
   }
 
@@ -3495,12 +3648,20 @@
         consultations: Array.isArray(m.consultations) ? m.consultations : []
       })) : [];
       const standaloneAudits = Array.isArray(parsed.standaloneAudits) ? parsed.standaloneAudits : [];
+      const nonTargetTemplate = (Array.isArray(parsed.nonTargetTemplate) && parsed.nonTargetTemplate.length > 0)
+        ? parsed.nonTargetTemplate
+        : createDefaultNonTargetCriteria();
+      const nonTargetFocusLabel = typeof parsed.nonTargetFocusLabel === 'string'
+        ? parsed.nonTargetFocusLabel
+        : '';
       return {
         stores: Array.isArray(parsed.stores) ? parsed.stores : [],
         employees: Array.isArray(parsed.employees) ? parsed.employees : [],
         topics: Array.isArray(parsed.topics) ? parsed.topics : [],
         meetings,
-        standaloneAudits
+        standaloneAudits,
+        nonTargetTemplate,
+        nonTargetFocusLabel
       };
     } catch (e) {
       return createDemoData();
@@ -3556,6 +3717,7 @@
     draftMeeting: null,
     draftTopic: null,
     draftConsult: null,
+    draftNonTargetItem: null,
     modalBackCallback: null
   };
 
@@ -4525,6 +4687,7 @@
           <div class="meta-row">
             <span class="badge badge-purple">Окрема</span>
             <span class="badge badge-blue">${esc(ev.scenario.short)}</span>
+            ${rec.nonTargetRequest ? `<span class="badge badge-gray">${esc(rec.nonTargetRequest)}</span>` : ''}
             ${rec.needScore ? `<span class="badge badge-gray">Потреба: ${rec.needScore}/10</span>` : ''}
             ${ev.failed[0]
               ? `<span class="badge badge-orange">Зона росту: ${esc(ev.failed[0].title.slice(0, 30))}${ev.failed[0].title.length > 30 ? '…' : ''}</span>`
@@ -5438,6 +5601,21 @@
       </div>
 
       <div class="settings-group">
+        <button class="settings-row" type="button" onclick="openNonTargetTemplateEditor()">
+          <div class="settings-row-left">
+            <span class="settings-icon" style="background:var(--orange-soft);color:var(--orange);">${ICONS.edit}</span>
+            <div>
+              <div style="font-weight:600;">Анкета «Нецільовий запит» — пункти та фокуси</div>
+              <div style="font-size:12px;color:var(--text-secondary);">
+                Пунктів: ${getNonTargetTemplate().length}${state.data.nonTargetFocusLabel ? ` • ${esc(state.data.nonTargetFocusLabel)}` : ' • Додайте або змініть фокусні пропозиції місяця'}
+              </div>
+            </div>
+          </div>
+          ${ICONS.chevronRight}
+        </button>
+      </div>
+
+      <div class="settings-group">
         <button class="settings-row" type="button" onclick="exportCSV()">
           <div class="settings-row-left">
             <span class="settings-icon" style="background:var(--green-soft);color:var(--green);">${ICONS.download}</span>
@@ -5542,6 +5720,7 @@
     state.pendingExcel = null;
     state.pendingSupervisorList = null;
     state.draftAuditReport = null;
+    state.draftNonTargetItem = null;
     state.modalBackCallback = null;
   };
 
@@ -5765,7 +5944,14 @@
     });
   };
 
-  // ================= CONSULTATION EVALUATION FORM (MEETING + STANDALONE) =================
+  // ================= CONSULTATION EVALUATION FORM (MEETING + STANDALONE + NON-TARGET EDITOR) =================
+  function ensureNonTargetTemplate() {
+    if (!Array.isArray(state.data.nonTargetTemplate) || !state.data.nonTargetTemplate.length) {
+      state.data.nonTargetTemplate = createDefaultNonTargetCriteria();
+    }
+    return state.data.nonTargetTemplate;
+  }
+
   window.openConsultationForm = function(meetingId, consultIndex = null) {
     const m = getMeeting(meetingId);
     if (!m) return;
@@ -5779,13 +5965,23 @@
 
     let draftData;
     if (consultIndex !== null && m.consultations[consultIndex]) {
-      draftData = JSON.parse(JSON.stringify(m.consultations[consultIndex]));
+      const existing = m.consultations[consultIndex];
+      draftData = JSON.parse(JSON.stringify(existing));
+      draftData.needScore = existing.needScore === undefined ? 9 : existing.needScore;
+      if (draftData.scenario === 'NON_TARGET' && (!Array.isArray(draftData.criteriaSnapshot) || !draftData.criteriaSnapshot.length)) {
+        draftData.criteriaSnapshot = JSON.parse(JSON.stringify(ensureNonTargetTemplate()));
+      }
+      if (draftData.nonTargetRequest === undefined) draftData.nonTargetRequest = '';
     } else {
       const lastScen = m.consultations.length ? m.consultations[m.consultations.length - 1].scenario : 'S2D';
+      const chosenScen = SCENARIOS[lastScen] ? lastScen : 'S2D';
+      const snapshot = chosenScen === 'NON_TARGET' ? JSON.parse(JSON.stringify(ensureNonTargetTemplate())) : null;
       draftData = {
         id: uid('cons'),
-        scenario: SCENARIOS[lastScen] ? lastScen : 'S2D',
-        answers: makeDefaultAnswers(SCENARIOS[lastScen] ? lastScen : 'S2D', 'yes'),
+        scenario: chosenScen,
+        answers: makeDefaultAnswers(chosenScen, 'yes', snapshot),
+        criteriaSnapshot: snapshot,
+        nonTargetRequest: '',
         needScore: 9,
         firstTariff: 'contract_first',
         triedToClose: 'yes',
@@ -5804,6 +6000,14 @@
     if (auditId) {
       const existing = getStandaloneAudit(auditId);
       if (!existing) return;
+      const scen = SCENARIOS[existing.scenario] ? existing.scenario : 'S2D';
+      const snapshot = scen === 'NON_TARGET'
+        ? JSON.parse(JSON.stringify(
+            (Array.isArray(existing.criteriaSnapshot) && existing.criteriaSnapshot.length)
+              ? existing.criteriaSnapshot
+              : ensureNonTargetTemplate()
+          ))
+        : null;
       state.draftConsult = {
         mode: 'standalone',
         meetingId: null,
@@ -5814,9 +6018,11 @@
         index: null,
         data: {
           id: existing.id,
-          scenario: SCENARIOS[existing.scenario] ? existing.scenario : 'S2D',
-          answers: JSON.parse(JSON.stringify(existing.answers || makeDefaultAnswers('S2D', 'yes'))),
-          needScore: existing.needScore ?? 9,
+          scenario: scen,
+          answers: JSON.parse(JSON.stringify(existing.answers || makeDefaultAnswers(scen, 'yes', snapshot))),
+          criteriaSnapshot: snapshot,
+          nonTargetRequest: existing.nonTargetRequest || '',
+          needScore: existing.needScore === undefined ? 9 : existing.needScore,
           firstTariff: existing.firstTariff || 'contract_first',
           triedToClose: existing.triedToClose || 'yes',
           clientObjection: existing.clientObjection || '',
@@ -5846,6 +6052,7 @@
       const defaultDate = prefillDate || (state.auditPeriodType === 'day' && state.auditPeriodDay ? state.auditPeriodDay : todayStr());
       const lastStandalone = state.data.standaloneAudits[0];
       const scen = lastStandalone && SCENARIOS[lastStandalone.scenario] ? lastStandalone.scenario : 'S2D';
+      const snapshot = scen === 'NON_TARGET' ? JSON.parse(JSON.stringify(ensureNonTargetTemplate())) : null;
 
       state.draftConsult = {
         mode: 'standalone',
@@ -5858,7 +6065,9 @@
         data: {
           id: uid('sa'),
           scenario: scen,
-          answers: makeDefaultAnswers(scen, 'yes'),
+          answers: makeDefaultAnswers(scen, 'yes', snapshot),
+          criteriaSnapshot: snapshot,
+          nonTargetRequest: '',
           needScore: 9,
           firstTariff: 'contract_first',
           triedToClose: 'yes',
@@ -5888,9 +6097,11 @@
     const objEl = document.getElementById('cf_objection');
     const comEl = document.getElementById('cf_comment');
     const ftEl = document.getElementById('cf_firstTariff');
+    const ntReqEl = document.getElementById('cf_ntRequest');
     if (objEl) dc.data.clientObjection = objEl.value;
     if (comEl) dc.data.comment = comEl.value;
     if (ftEl) dc.data.firstTariff = ftEl.value;
+    if (ntReqEl) dc.data.nonTargetRequest = ntReqEl.value;
     if (dc.mode === 'standalone') {
       const stEl = document.getElementById('cf_store');
       const emEl = document.getElementById('cf_emp');
@@ -5906,12 +6117,28 @@
     const dc = state.draftConsult;
     if (!dc || !SCENARIOS[scenKey]) return;
     const oldAns = dc.data.answers || {};
+    let critList;
+    if (scenKey === 'NON_TARGET') {
+      if (!Array.isArray(dc.data.criteriaSnapshot) || !dc.data.criteriaSnapshot.length) {
+        dc.data.criteriaSnapshot = JSON.parse(JSON.stringify(ensureNonTargetTemplate()));
+      }
+      critList = dc.data.criteriaSnapshot;
+    } else {
+      critList = getScenarioCriteria(scenKey);
+    }
     const newAns = {};
-    SCENARIOS[scenKey].criteria.forEach(c => {
+    critList.forEach(c => {
       newAns[c.id] = oldAns[c.id] !== undefined ? oldAns[c.id] : 'yes';
     });
     dc.data.scenario = scenKey;
     dc.data.answers = newAns;
+    renderConsultationFormModal(true);
+  };
+
+  window.setNonTargetRequest = function(val) {
+    syncDraftConsultTexts();
+    if (!state.draftConsult) return;
+    state.draftConsult.data.nonTargetRequest = val;
     renderConsultationFormModal(true);
   };
 
@@ -5927,7 +6154,8 @@
     syncDraftConsultTexts();
     const dc = state.draftConsult;
     if (!dc) return;
-    dc.data.answers = makeDefaultAnswers(dc.data.scenario, val);
+    const critList = dc.data.scenario === 'NON_TARGET' ? getScenarioCriteria('NON_TARGET', dc.data) : null;
+    dc.data.answers = makeDefaultAnswers(dc.data.scenario, val, critList);
     renderConsultationFormModal(true);
   };
 
@@ -5945,6 +6173,336 @@
     renderConsultationFormModal(true);
   };
 
+  // ---------- NON-TARGET TEMPLATE & ITEM EDITOR ----------
+  window.openNonTargetTemplateEditor = function(returnToConsult = false) {
+    if (returnToConsult) syncDraftConsultTexts();
+    ensureNonTargetTemplate();
+    const list = state.data.nonTargetTemplate;
+    const focusLbl = state.data.nonTargetFocusLabel || '';
+
+    const itemsHtml = list.map((c, idx) => {
+      const blkMeta = AUDIT_BLOCKS.find(b => b.id === c.block) || AUDIT_BLOCKS[3];
+      return `
+        <div class="nt-edit-row">
+          <div class="nt-order-btns">
+            <button type="button" class="nt-order-btn" ${idx === 0 ? 'disabled' : ''} onclick="moveNonTargetTemplateItem(${idx}, -1, ${returnToConsult ? 'true' : 'false'})" aria-label="Вгору">▲</button>
+            <button type="button" class="nt-order-btn" ${idx === list.length - 1 ? 'disabled' : ''} onclick="moveNonTargetTemplateItem(${idx}, 1, ${returnToConsult ? 'true' : 'false'})" aria-label="Вниз">▼</button>
+          </div>
+          <div style="flex:1;min-width:0;">
+            <div style="font-size:14px;font-weight:600;color:var(--text);line-height:1.35;">${esc(c.title)}</div>
+            ${c.hint ? `<div style="font-size:12px;color:var(--text-secondary);margin-top:2px;line-height:1.3;">${esc(c.hint)}</div>` : ''}
+            <div class="meta-row" style="margin-top:6px;">
+              <span class="badge badge-blue">${esc(blkMeta.short)}</span>
+              <span class="badge ${c.zeroOut ? 'badge-red' : 'badge-gray'}">${c.zeroOut ? '0% поруш.' : `+${Number(c.weight) || 0} б.`}</span>
+              ${c.allowNA ? '<span class="badge badge-gray">N/A</span>' : ''}
+            </div>
+          </div>
+          <div class="criterion-actions">
+            <button type="button" class="icon-btn" onclick="openNonTargetItemEditor('${esc(c.id)}', 'template', ${returnToConsult ? 'true' : 'false'})" aria-label="Редагувати">${ICONS.edit}</button>
+            <button type="button" class="icon-btn danger" onclick="deleteNonTargetTemplateItem('${esc(c.id)}', ${returnToConsult ? 'true' : 'false'})" aria-label="Видалити">${ICONS.trash}</button>
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    const totalWeight = list.reduce((s, c) => s + (Math.max(0, Number(c.weight) || 0)), 0);
+
+    const html = `
+      <div class="info-banner" style="font-size:12.5px;line-height:1.4;">
+        <span>Редагуйте фокусні пропозиції під потрібний місяць. Попередні вже збережені анкети збережуть свій склад пунктів на дату оцінки.</span>
+      </div>
+
+      <div class="form-section">
+        <div class="form-section-title">Мітка фокусу (необов’язково)</div>
+        <div class="field">
+          <input id="nt_focusLabel" type="text" placeholder="Наприклад: Грудень 2026: MNP + GigaCombo + аксесуари" value="${esc(focusLbl)}" oninput="saveNonTargetFocusLabel(this.value)" />
+        </div>
+      </div>
+
+      <div class="form-section">
+        <div class="form-section-title">
+          <span>Пункти анкети (${list.length})</span>
+          <span class="badge badge-gray">Макс.: ${totalWeight} б.</span>
+        </div>
+        ${itemsHtml}
+        <button type="button" class="btn btn-primary btn-block" style="margin-top:12px;" onclick="openNonTargetItemEditor(null, 'template', ${returnToConsult ? 'true' : 'false'})">
+          ${ICONS.plus} Додати пункт / фокус-пропозицію
+        </button>
+      </div>
+
+      <button type="button" class="btn btn-secondary btn-block" onclick="confirmResetNonTargetTemplate(${returnToConsult ? 'true' : 'false'})">
+        Скинути до базових пунктів
+      </button>
+      ${returnToConsult ? `
+        <button type="button" class="btn btn-soft btn-block" style="margin-top:8px;" onclick="applyTemplateAndReturnToConsult()">
+          Застосувати до поточної анкети та повернутись
+        </button>
+      ` : ''}
+    `;
+
+    openModal(
+      'Шаблон «Нецільовий запит»',
+      html,
+      returnToConsult ? () => renderConsultationFormModal(true) : null
+    );
+  };
+
+  window.saveNonTargetFocusLabel = function(val) {
+    state.data.nonTargetFocusLabel = val;
+    saveData();
+  };
+
+  window.applyTemplateAndReturnToConsult = function() {
+    const dc = state.draftConsult;
+    if (!dc) { closeModal(); return; }
+    const tmpl = JSON.parse(JSON.stringify(ensureNonTargetTemplate()));
+    const oldAns = dc.data.answers || {};
+    const newAns = {};
+    tmpl.forEach(c => {
+      newAns[c.id] = oldAns[c.id] !== undefined ? oldAns[c.id] : 'yes';
+    });
+    dc.data.criteriaSnapshot = tmpl;
+    dc.data.answers = newAns;
+    showToast('Актуальні пункти застосовано до анкети');
+    renderConsultationFormModal(true);
+  };
+
+  window.moveNonTargetTemplateItem = function(idx, delta, returnToConsult = false) {
+    const list = ensureNonTargetTemplate();
+    const target = idx + delta;
+    if (target < 0 || target >= list.length) return;
+    const tmp = list[idx];
+    list[idx] = list[target];
+    list[target] = tmp;
+    saveData();
+    openNonTargetTemplateEditor(returnToConsult);
+  };
+
+  window.deleteNonTargetTemplateItem = function(itemId, returnToConsult = false) {
+    const list = ensureNonTargetTemplate();
+    if (list.length <= 1) {
+      showToast('В анкеті має залишитись хоча б 1 пункт');
+      return;
+    }
+    state.data.nonTargetTemplate = list.filter(c => c.id !== itemId);
+    saveData();
+    showToast('Пункт видалено із шаблону');
+    openNonTargetTemplateEditor(returnToConsult);
+  };
+
+  window.confirmResetNonTargetTemplate = function(returnToConsult = false) {
+    const prevCallback = returnToConsult
+      ? () => openNonTargetTemplateEditor(true)
+      : () => openNonTargetTemplateEditor(false);
+    openConfirmModal(
+      'Скинути пункти до базових?',
+      'Поточний список пунктів шаблону «Нецільовий запит» буде замінено базовим (вже збережені анкети не зміняться).',
+      () => {
+        state.data.nonTargetTemplate = createDefaultNonTargetCriteria();
+        saveData();
+        showToast('Базові пункти відновлено');
+        prevCallback();
+      }
+    );
+  };
+
+  window.openNonTargetItemEditor = function(itemId = null, returnTo = 'template', templateReturnToConsult = false) {
+    if (returnTo === 'consult') syncDraftConsultTexts();
+    const dc = state.draftConsult;
+    const isExistingSavedAudit = !!(dc && (dc.auditId || (dc.mode === 'meeting' && dc.index !== null)));
+
+    let sourceList;
+    if (returnTo === 'consult' && dc && Array.isArray(dc.data.criteriaSnapshot)) {
+      sourceList = dc.data.criteriaSnapshot;
+    } else {
+      sourceList = ensureNonTargetTemplate();
+    }
+
+    const found = itemId ? sourceList.find(c => c.id === itemId) : null;
+    state.draftNonTargetItem = {
+      id: found ? found.id : null,
+      title: found ? found.title : '',
+      hint: found ? (found.hint || '') : '',
+      block: found ? (found.block || 'give_more') : 'give_more',
+      weight: found ? (Number(found.weight) || 10) : 10,
+      allowNA: found ? !!found.allowNA : true,
+      zeroOut: found ? !!found.zeroOut : false,
+      alsoSyncTemplate: returnTo === 'template' ? true : !isExistingSavedAudit,
+      returnTo,
+      templateReturnToConsult: !!templateReturnToConsult
+    };
+
+    renderNonTargetItemEditorModal();
+  };
+
+  function syncDraftNtItemFromDOM() {
+    const d = state.draftNonTargetItem;
+    if (!d) return;
+    const g = id => document.getElementById(id);
+    if (g('nti_title')) d.title = g('nti_title').value;
+    if (g('nti_hint')) d.hint = g('nti_hint').value;
+    if (g('nti_block')) d.block = g('nti_block').value;
+    if (g('nti_weight')) d.weight = Math.max(0, parseInt(g('nti_weight').value, 10) || 0);
+    if (g('nti_allowNA')) d.allowNA = !!g('nti_allowNA').checked;
+    if (g('nti_zeroOut')) d.zeroOut = !!g('nti_zeroOut').checked;
+    if (g('nti_syncTemplate')) d.alsoSyncTemplate = !!g('nti_syncTemplate').checked;
+  }
+
+  window.setNtItemWeightChip = function(w) {
+    syncDraftNtItemFromDOM();
+    if (!state.draftNonTargetItem) return;
+    state.draftNonTargetItem.weight = w;
+    renderNonTargetItemEditorModal();
+  };
+
+  function renderNonTargetItemEditorModal() {
+    const d = state.draftNonTargetItem;
+    if (!d) return;
+
+    const blockOptions = AUDIT_BLOCKS.map(b =>
+      `<option value="${esc(b.id)}" ${d.block === b.id ? 'selected' : ''}>${esc(b.title)}</option>`
+    ).join('');
+
+    const backFn = d.returnTo === 'consult'
+      ? () => { state.draftNonTargetItem = null; renderConsultationFormModal(true); }
+      : () => { state.draftNonTargetItem = null; openNonTargetTemplateEditor(d.templateReturnToConsult); };
+
+    const html = `
+      <div class="form-section">
+        <div class="field">
+          <label for="nti_title">Назва пункту / фокусної пропозиції *</label>
+          <input id="nti_title" type="text" placeholder="Наприклад: Запропонував страхування екрана / GigaCombo" value="${esc(d.title)}" />
+        </div>
+        <div class="field">
+          <label for="nti_hint">Підказка або деталі (необов’язково)</label>
+          <textarea id="nti_hint" placeholder="Що саме потрібно озвучити клієнту цього місяця...">${esc(d.hint)}</textarea>
+        </div>
+        <div class="field">
+          <label for="nti_block">Блок стандарту (для графіків та звітів)</label>
+          <select id="nti_block">${blockOptions}</select>
+        </div>
+        <div class="field">
+          <label for="nti_weight">Вага пункту (бали)</label>
+          <input id="nti_weight" type="number" min="0" max="100" step="1" value="${esc(d.weight)}" />
+          <div class="quick-chips">
+            ${[5, 10, 15, 20].map(w => `
+              <button type="button" class="quick-chip ${Number(d.weight) === w ? 'active' : ''}" onclick="setNtItemWeightChip(${w})">+${w} б.</button>
+            `).join('')}
+          </div>
+        </div>
+
+        <label class="check-inline-label">
+          <input id="nti_allowNA" type="checkbox" ${d.allowNA ? 'checked' : ''} />
+          <span>Дозволити відповідь <strong>N/A</strong> (якщо пропозиція не актуальна для цього клієнта)</span>
+        </label>
+        <label class="check-inline-label">
+          <input id="nti_zeroOut" type="checkbox" ${d.zeroOut ? 'checked' : ''} />
+          <span>Порушення («Ні») обнуляє всю анкету до <strong>0%</strong></span>
+        </label>
+        ${d.returnTo === 'consult' ? `
+          <label class="check-inline-label" style="border-color:var(--primary);background:var(--primary-soft);">
+            <input id="nti_syncTemplate" type="checkbox" ${d.alsoSyncTemplate ? 'checked' : ''} />
+            <span>Оновити також у <strong>шаблоні для нових анкет</strong> (наступних оцінок)</span>
+          </label>
+        ` : ''}
+      </div>
+
+      <button type="button" class="btn btn-primary btn-block" onclick="saveNonTargetItem()">
+        ${d.id ? 'Зберегти зміни пункту' : 'Додати пункт'}
+      </button>
+
+      ${d.id ? `
+        <button type="button" class="btn btn-danger-soft btn-block" style="margin-top:10px;" onclick="deleteCurrentNonTargetItem()">
+          ${ICONS.trash} Видалити цей пункт
+        </button>
+      ` : ''}
+    `;
+
+    openModal(d.id ? 'Редагувати пункт' : 'Новий фокус-пункт', html, backFn);
+  }
+
+  window.saveNonTargetItem = function() {
+    syncDraftNtItemFromDOM();
+    const d = state.draftNonTargetItem;
+    if (!d) return;
+    const title = (d.title || '').trim();
+    if (!title) { showToast('Введіть назву пункту'); return; }
+
+    const itemObj = {
+      id: d.id || uid('nt'),
+      block: AUDIT_BLOCKS.some(b => b.id === d.block) ? d.block : 'give_more',
+      weight: Math.max(0, Number(d.weight) || 0),
+      allowNA: !!d.allowNA,
+      zeroOut: !!d.zeroOut,
+      title,
+      hint: (d.hint || '').trim()
+    };
+
+    const upsert = (arr) => {
+      const idx = arr.findIndex(x => x.id === itemObj.id);
+      if (idx >= 0) arr[idx] = { ...itemObj };
+      else arr.push({ ...itemObj });
+    };
+
+    if (d.returnTo === 'consult' && state.draftConsult) {
+      if (!Array.isArray(state.draftConsult.data.criteriaSnapshot)) {
+        state.draftConsult.data.criteriaSnapshot = JSON.parse(JSON.stringify(ensureNonTargetTemplate()));
+      }
+      upsert(state.draftConsult.data.criteriaSnapshot);
+      if (!d.id && state.draftConsult.data.answers[itemObj.id] === undefined) {
+        state.draftConsult.data.answers[itemObj.id] = 'yes';
+      }
+      if (!itemObj.allowNA && state.draftConsult.data.answers[itemObj.id] === 'na') {
+        state.draftConsult.data.answers[itemObj.id] = 'yes';
+      }
+      if (d.alsoSyncTemplate) {
+        ensureNonTargetTemplate();
+        upsert(state.data.nonTargetTemplate);
+        saveData();
+      }
+      state.draftNonTargetItem = null;
+      showToast(d.id ? 'Пункт оновлено' : 'Фокус-пункт додано');
+      renderConsultationFormModal(true);
+    } else {
+      ensureNonTargetTemplate();
+      upsert(state.data.nonTargetTemplate);
+      saveData();
+      const retToConsult = d.templateReturnToConsult;
+      state.draftNonTargetItem = null;
+      showToast(d.id ? 'Пункт шаблону оновлено' : 'Пункт додано в шаблон');
+      openNonTargetTemplateEditor(retToConsult);
+    }
+  };
+
+  window.deleteCurrentNonTargetItem = function() {
+    syncDraftNtItemFromDOM();
+    const d = state.draftNonTargetItem;
+    if (!d || !d.id) return;
+
+    if (d.returnTo === 'consult' && state.draftConsult) {
+      const snap = Array.isArray(state.draftConsult.data.criteriaSnapshot)
+        ? state.draftConsult.data.criteriaSnapshot
+        : ensureNonTargetTemplate();
+      if (snap.length <= 1) {
+        showToast('В анкеті має залишитись хоча б 1 пункт');
+        return;
+      }
+      state.draftConsult.data.criteriaSnapshot = snap.filter(x => x.id !== d.id);
+      delete state.draftConsult.data.answers[d.id];
+      if (d.alsoSyncTemplate && ensureNonTargetTemplate().length > 1) {
+        state.data.nonTargetTemplate = state.data.nonTargetTemplate.filter(x => x.id !== d.id);
+        saveData();
+      }
+      state.draftNonTargetItem = null;
+      showToast('Пункт видалено');
+      renderConsultationFormModal(true);
+    } else {
+      const retToConsult = d.templateReturnToConsult;
+      state.draftNonTargetItem = null;
+      deleteNonTargetTemplateItem(d.id, retToConsult);
+    }
+  };
+
   function renderConsultationFormModal(preserveScroll = false) {
     const dc = state.draftConsult;
     if (!dc) return;
@@ -5958,6 +6516,8 @@
     const num = isStandalone ? null : (dc.index !== null ? (dc.index + 1) : ((m.consultations?.length || 0) + 1));
     const emp = isStandalone ? getEmployee(dc.employeeId) : getEmployee(m.employeeId);
     const sc = SCENARIOS[dc.data.scenario] || SCENARIOS.S2D;
+    const isNonTarget = dc.data.scenario === 'NON_TARGET';
+    const criteriaList = getScenarioCriteria(dc.data.scenario, dc.data);
     const ev = evaluateConsultation(dc.data);
     const tone = scoreTone(ev.pct);
 
@@ -5996,8 +6556,26 @@
       </button>
     `).join('');
 
+    const nonTargetControlsHtml = isNonTarget ? `
+      <div class="divider"></div>
+      <div class="field" style="margin-bottom:8px;">
+        <label for="cf_ntRequest">Нецільовий запит клієнта</label>
+        <input id="cf_ntRequest" type="text" placeholder="Наприклад: купити аксесуар, телефон, поповнитись в терміналі..." value="${esc(dc.data.nonTargetRequest || '')}" />
+        <div class="quick-chips">
+          ${NON_TARGET_REQUEST_CHIPS.map(lbl => `
+            <button type="button" class="quick-chip ${dc.data.nonTargetRequest === lbl ? 'active' : ''}" onclick="setNonTargetRequest('${esc(lbl)}')">${esc(lbl)}</button>
+          `).join('')}
+        </div>
+      </div>
+      ${state.data.nonTargetFocusLabel ? `<div style="font-size:12px;color:var(--primary);font-weight:600;margin-bottom:8px;">Фокус: ${esc(state.data.nonTargetFocusLabel)}</div>` : ''}
+      <div class="audit-actions-bar" style="margin-bottom:0;">
+        <button type="button" class="btn btn-soft btn-sm" onclick="openNonTargetItemEditor(null, 'consult')">${ICONS.plus} Додати пункт</button>
+        <button type="button" class="btn btn-secondary btn-sm" onclick="openNonTargetTemplateEditor(true)">${ICONS.edit} Шаблон (${ensureNonTargetTemplate().length})</button>
+      </div>
+    ` : '';
+
     const blocksHtml = AUDIT_BLOCKS.map(b => {
-      const crits = sc.criteria.filter(c => c.block === b.id);
+      const crits = criteriaList.filter(c => c.block === b.id);
       if (!crits.length) return '';
       const bt = ev.blocks[b.id];
 
@@ -6014,13 +6592,16 @@
               <div class="criterion-card ${isZeroTriggered ? 'crit-zero' : ''}">
                 <div class="criterion-head">
                   <div class="criterion-title">${esc(c.title)}</div>
-                  <span class="badge ${c.zeroOut ? 'badge-red' : 'badge-gray'}">${c.zeroOut ? '0% поруш.' : `+${c.weight} б.`}</span>
+                  <div class="criterion-actions">
+                    <span class="badge ${c.zeroOut ? 'badge-red' : 'badge-gray'}">${c.zeroOut ? '0% поруш.' : `+${c.weight} б.`}</span>
+                    ${isNonTarget ? `<button type="button" class="icon-btn" style="padding:2px;" title="Редагувати пункт" onclick="openNonTargetItemEditor('${esc(c.id)}', 'consult')">${ICONS.edit}</button>` : ''}
+                  </div>
                 </div>
-                <div class="criterion-hint">${esc(c.hint)}</div>
+                ${c.hint ? `<div class="criterion-hint">${esc(c.hint)}</div>` : ''}
                 <div class="ans-group ${c.allowNA ? '' : 'two-col'}">
-                  <button type="button" class="ans-btn ${ans === 'yes' ? 'sel-yes' : ''}" onclick="setConsultAnswer('${c.id}', 'yes')">Так (+${c.weight})</button>
-                  <button type="button" class="ans-btn ${ans === 'no' ? 'sel-no' : ''}" onclick="setConsultAnswer('${c.id}', 'no')">${c.zeroOut ? 'Ні (Обнул.)' : 'Ні (0)'}</button>
-                  ${c.allowNA ? `<button type="button" class="ans-btn ${ans === 'na' ? 'sel-na' : ''}" onclick="setConsultAnswer('${c.id}', 'na')">N/A</button>` : ''}
+                  <button type="button" class="ans-btn ${ans === 'yes' ? 'sel-yes' : ''}" onclick="setConsultAnswer('${esc(c.id)}', 'yes')">Так (+${c.weight})</button>
+                  <button type="button" class="ans-btn ${ans === 'no' ? 'sel-no' : ''}" onclick="setConsultAnswer('${esc(c.id)}', 'no')">${c.zeroOut ? 'Ні (Обнул.)' : 'Ні (0)'}</button>
+                  ${c.allowNA ? `<button type="button" class="ans-btn ${ans === 'na' ? 'sel-na' : ''}" onclick="setConsultAnswer('${esc(c.id)}', 'na')">N/A</button>` : ''}
                 </div>
               </div>
             `;
@@ -6052,7 +6633,7 @@
 
       ${ev.zeroed ? `
         <div class="zero-alert">
-          ОБНУЛЕННЯ АНКЕТИ (0%): порушено єдине мовне правило обслуговування клієнтів українською мовою.
+          ОБНУЛЕННЯ АНКЕТИ (0%): порушено обов’язковий критерій (обслуговування українською мовою або інший критерій із позначкою 0%).
         </div>
       ` : ''}
 
@@ -6065,18 +6646,28 @@
         </div>
         <div class="pills-scroll" style="margin-bottom:6px;">${scenPillsHtml}</div>
         <div style="font-size:12px;color:var(--text-secondary);">${esc(sc.desc)}</div>
+        ${nonTargetControlsHtml}
       </div>
 
       ${blocksHtml}
+
+      ${isNonTarget ? `
+        <button type="button" class="btn btn-soft btn-sm btn-block" style="margin-bottom:14px;" onclick="openNonTargetItemEditor(null, 'consult')">
+          ${ICONS.plus} Додати ще один фокус-пункт
+        </button>
+      ` : ''}
 
       <div class="form-section">
         <div class="form-section-title">Додаткові показники та коучинг</div>
 
         <div class="field">
-          <label>Глибина виявлення потреби (1–10 балів)</label>
+          <label style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+            <span>Глибина виявлення потреби (1–10 балів)</span>
+            ${isNonTarget ? `<button type="button" class="quick-chip ${dc.data.needScore === null ? 'active' : ''}" style="padding:3px 8px;font-size:11px;" onclick="setConsultNeedScore(${dc.data.needScore === null ? 9 : 'null'})">${dc.data.needScore === null ? 'N/A ✓' : 'N/A'}</button>` : ''}
+          </label>
           <div class="scale-10">
             ${[1,2,3,4,5,6,7,8,9,10].map(n => `
-              <button type="button" class="scale-btn ${Number(dc.data.needScore) === n ? 'active' : ''}" onclick="setConsultNeedScore(${n})">${n}</button>
+              <button type="button" class="scale-btn ${dc.data.needScore !== null && Number(dc.data.needScore) === n ? 'active' : ''}" onclick="setConsultNeedScore(${n})">${n}</button>
             `).join('')}
           </div>
         </div>
@@ -6150,6 +6741,18 @@
     const dc = state.draftConsult;
     if (!dc) return;
 
+    const isNonTarget = dc.data.scenario === 'NON_TARGET';
+    const normNeedScore = (dc.data.needScore === null || dc.data.needScore === '')
+      ? null
+      : (Number(dc.data.needScore) || 9);
+    const snapshot = isNonTarget
+      ? JSON.parse(JSON.stringify(
+          (Array.isArray(dc.data.criteriaSnapshot) && dc.data.criteriaSnapshot.length)
+            ? dc.data.criteriaSnapshot
+            : ensureNonTargetTemplate()
+        ))
+      : undefined;
+
     if (dc.mode === 'standalone') {
       if (!dc.storeId) { showToast('Оберіть магазин'); return; }
       if (!dc.employeeId) { showToast('Оберіть співробітника'); return; }
@@ -6163,13 +6766,15 @@
         date: dc.date,
         scenario: dc.data.scenario,
         answers: { ...dc.data.answers },
-        needScore: Number(dc.data.needScore) || 9,
+        needScore: normNeedScore,
         firstTariff: SCENARIOS[dc.data.scenario]?.hasFirstTariff ? (dc.data.firstTariff || 'contract_first') : '',
+        nonTargetRequest: isNonTarget ? (dc.data.nonTargetRequest || '').trim() : '',
         triedToClose: dc.data.triedToClose || 'yes',
         clientObjection: (dc.data.clientObjection || '').trim(),
         comment: (dc.data.comment || '').trim(),
         createdAt: dc.data.createdAt || new Date().toISOString()
       };
+      if (snapshot) record.criteriaSnapshot = snapshot;
 
       const savedStoreId = record.storeId;
       const savedEmpId = record.employeeId;
@@ -6204,12 +6809,14 @@
       id: dc.data.id || uid('cons'),
       scenario: dc.data.scenario,
       answers: { ...dc.data.answers },
-      needScore: Number(dc.data.needScore) || 9,
+      needScore: normNeedScore,
       firstTariff: SCENARIOS[dc.data.scenario]?.hasFirstTariff ? (dc.data.firstTariff || 'contract_first') : '',
+      nonTargetRequest: isNonTarget ? (dc.data.nonTargetRequest || '').trim() : '',
       triedToClose: dc.data.triedToClose || 'yes',
       clientObjection: (dc.data.clientObjection || '').trim(),
       comment: (dc.data.comment || '').trim()
     };
+    if (snapshot) record.criteriaSnapshot = snapshot;
 
     if (dc.index !== null && m.consultations[dc.index]) {
       m.consultations[dc.index] = record;
@@ -6763,7 +7370,7 @@
                 return `
                   <div class="card" style="background:var(--surface-2);box-shadow:none;" onclick="openStandaloneConsultationForm('${esc(a.id)}')">
                     <div class="card-top">
-                      <div style="font-weight:600;font-size:14px;">${formatDate(a.date)} • ${esc(ev.scenario.short)}</div>
+                      <div style="font-weight:600;font-size:14px;">${formatDate(a.date)} • ${esc(ev.scenario.short)}${a.nonTargetRequest ? ' • ' + esc(a.nonTargetRequest) : ''}</div>
                       <span class="badge ${ev.zeroed ? 'badge-red' : scoreBadgeClass(ev.pct)}">${ev.zeroed ? '0% Обнул.' : ev.pct + '%'}</span>
                     </div>
                     ${a.comment ? `<div style="font-size:13px;margin-top:4px;color:var(--text-secondary);">${esc(a.comment)}</div>` : ''}
@@ -7034,7 +7641,7 @@
 
   window.confirmClearAll = function() {
     openConfirmModal('Очистити всі дані?', 'Усі магазини, співробітники, тематики, зустрічі та анкети буде видалено.', () => {
-      state.data = { stores: [], employees: [], topics: [], meetings: [], standaloneAudits: [] };
+      state.data = { stores: [], employees: [], topics: [], meetings: [], standaloneAudits: [], nonTargetTemplate: createDefaultNonTargetCriteria(), nonTargetFocusLabel: '' };
       state.selectedStoreId = 'all';
       state.topicEmployeeId = 'all';
       state.auditEmployeeId = 'all';
@@ -8856,15 +9463,7 @@
         ctx.fillStyle = rPal.bar;
         ctx.fillRect(M, y + 12, 6, cardH - 24);
 
-        // Top row: №, Date, Employee (if store), Badges
-        const titleLeft = dr.scope === 'store'
-          ? `#${idx + 1}  •  ${formatDate(rec.date)}  •  ${rEmp ? rEmp.name : 'Співробітник'}`
-          : `#${idx + 1}  •  ${formatDate(rec.date)}  •  ${ev.scenario.name}`;
-        ctx.fillStyle = PAL.text;
-        ctx.font = `700 18px ${FONT}`;
-        ctx.fillText(truncText(titleLeft, CW - 340, `700 18px ${FONT}`), M + 20, y + 32);
-
-        // Right-side score + source + scenario badges
+        // Right-side score + source + scenario badges (measured first so title never overlaps!)
         let rx = W - M - 16;
         const scoreLabel = ev.zeroed ? '0% ОБНУЛ.' : `${ev.pct}% (${ev.earned}/${ev.possible})`;
         ctx.font = `700 16px ${FONT}`;
@@ -8885,6 +9484,15 @@
           drawBadge(ev.scenario.short, rx, y + 12, PAL.blue, 14, 11, 26);
         }
 
+        // Top row: №, Date, Employee (if store) / Scenario (if employee)
+        const titleLeft = dr.scope === 'store'
+          ? `#${idx + 1}  •  ${formatDate(rec.date)}  •  ${rEmp ? rEmp.name : 'Співробітник'}`
+          : `#${idx + 1}  •  ${formatDate(rec.date)}  •  ${ev.scenario.name}`;
+        ctx.fillStyle = PAL.text;
+        ctx.font = `700 18px ${FONT}`;
+        const titleMaxW = Math.max(240, rx - (M + 20) - 16);
+        ctx.fillText(truncText(titleLeft, titleMaxW, `700 18px ${FONT}`), M + 20, y + 32);
+
         // Row 2: 7-block mini score chips
         let bx = M + 20;
         AUDIT_BLOCKS.forEach(b => {
@@ -8897,8 +9505,9 @@
           bx += btw + 6;
         });
 
-        // Row 3: meta line (needScore, close, firstTariff)
+        // Row 3: meta line (nonTargetRequest, needScore, close, firstTariff)
         const metas = [];
+        if (rec.nonTargetRequest) metas.push(`Запит: ${rec.nonTargetRequest}`);
         if (rec.needScore) metas.push(`Потреба: ${rec.needScore}/10`);
         if (rec.triedToClose) metas.push(`Закриття: ${rec.triedToClose === 'yes' ? 'Так' : (rec.triedToClose === 'no' ? 'Ні' : 'N/A')}`);
         if (rec.firstTariff && FIRST_TARIFF_LABELS[rec.firstTariff]) metas.push(`1-й тариф: ${FIRST_TARIFF_LABELS[rec.firstTariff]}`);
@@ -9025,7 +9634,7 @@
 
   window.exportConsultationsCSV = function() {
     const headers = [
-      'Дата', 'Джерело', 'Магазин', 'Співробітник', '№ у зустрічі', 'Сценарій',
+      'Дата', 'Джерело', 'Магазин', 'Співробітник', '№ у зустрічі', 'Сценарій', 'Запит (нецільовий)',
       'Загальний бал (%)', 'Обнулення (мова)',
       'Connect (%)', 'Discover (%)', 'Excite (%)', 'Give More (%)', 'Deliver (%)', 'Атмосфера (%)', 'Вигляд (%)',
       'Виявлення потреби (1-10)', 'Перший тариф', 'Закриття угоди', 'Заперечення клієнта', 'Провалені критерії', 'Коментар'
@@ -9049,6 +9658,7 @@
         emp,
         c.sourceType === 'meeting' ? (c.indexInMeeting + 1) : '',
         ev.scenario.name,
+        c.nonTargetRequest || '',
         ev.pct,
         ev.zeroed ? 'Так (0%)' : 'Ні',
         ev.blocks.connect.pct ?? '',
@@ -9102,7 +9712,11 @@
             ...m,
             consultations: Array.isArray(m.consultations) ? m.consultations : []
           })),
-          standaloneAudits: Array.isArray(parsed.standaloneAudits) ? parsed.standaloneAudits : []
+          standaloneAudits: Array.isArray(parsed.standaloneAudits) ? parsed.standaloneAudits : [],
+          nonTargetTemplate: (Array.isArray(parsed.nonTargetTemplate) && parsed.nonTargetTemplate.length > 0)
+            ? parsed.nonTargetTemplate
+            : createDefaultNonTargetCriteria(),
+          nonTargetFocusLabel: typeof parsed.nonTargetFocusLabel === 'string' ? parsed.nonTargetFocusLabel : ''
         };
         state.selectedStoreId = 'all';
         state.topicEmployeeId = 'all';
