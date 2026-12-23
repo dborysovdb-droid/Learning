@@ -4628,6 +4628,7 @@
     auditPeriodMonth: currentMonthStr(),
     auditSourceFilter: 'all', // all | standalone | meeting
     draftAuditReport: null,
+    draftMeetingsReport: null,
     topicEmployeeId: 'all',
     topicProgressFilter: 'all',
     topicCategoryFilter: 'all',
@@ -5028,7 +5029,12 @@
       main.innerHTML = renderKpiTab();
     } else if (state.tab === 'meetings') {
       titleEl.textContent = 'Журнал зустрічей';
-      actionWrap.innerHTML = `<button class="header-action-btn" type="button" onclick="openMeetingForm()">${ICONS.plus} Зустріч</button>`;
+      actionWrap.innerHTML = `
+        <div class="header-right">
+          <button class="header-icon-btn" type="button" title="PDF-звіт зустрічей" onclick="openMeetingsPdfReportModal()">${ICONS.download}</button>
+          <button class="header-action-btn" type="button" onclick="openMeetingForm()">${ICONS.plus} Зустріч</button>
+        </div>
+      `;
       main.innerHTML = renderMeetingsTab();
     } else if (state.tab === 'audit') {
       titleEl.textContent = 'Оцінка консультацій';
@@ -5507,6 +5513,11 @@
           <div class="stat-label">Консультації (${agg.count})</div>
         </div>
       </div>
+      ${list.length ? `
+        <button type="button" class="btn btn-soft btn-sm btn-block" style="margin-bottom:12px;" onclick="openMeetingsPdfReportModal()">
+          ${ICONS.download} Візуальний PDF-звіт зустрічей
+        </button>
+      ` : ''}
       <div class="card-list">${cardsHtml}</div>
     `;
   }
@@ -6615,6 +6626,17 @@
       </div>
 
       <div class="settings-group">
+        <button class="settings-row" type="button" onclick="openMeetingsPdfReportModal()">
+          <div class="settings-row-left">
+            <span class="settings-icon" style="background:var(--red-soft);color:var(--red);">${ICONS.download}</span>
+            <div>
+              <div style="font-weight:600;">Візуальний PDF-звіт зустрічей</div>
+              <div style="font-size:12px;color:var(--text-secondary);">По всіх магазинах, магазину або співробітнику (діаграми, охоплення, чек-листи)</div>
+            </div>
+          </div>
+          ${ICONS.chevronRight}
+        </button>
+
         <button class="settings-row" type="button" onclick="exportCSV()">
           <div class="settings-row-left">
             <span class="settings-icon" style="background:var(--green-soft);color:var(--green);">${ICONS.download}</span>
@@ -6720,6 +6742,7 @@
     state.pendingExcel = null;
     state.pendingSupervisorList = null;
     state.draftAuditReport = null;
+    state.draftMeetingsReport = null;
     state.draftNonTargetItem = null;
     state.modalBackCallback = null;
   };
@@ -6879,6 +6902,10 @@
         ${m.nextDate ? `<div style="margin-bottom:6px;"><span class="badge badge-blue">${ICONS.calendar} ${formatDate(m.nextDate)}</span></div>` : ''}
         <p class="detail-text">${esc(m.nextPlan || 'Не вказано')}</p>
       </div>
+
+      <button class="btn btn-soft btn-block" type="button" style="margin-bottom:8px;" onclick="exportSingleMeetingPDF('${esc(m.id)}')">
+        ${ICONS.download} PDF-звіт цієї зустрічі
+      </button>
 
       <button class="btn btn-primary btn-block" type="button" onclick="createFollowUpMeeting('${esc(m.id)}')">
         ${ICONS.arrowRight} Створити наступну зустріч${undoneCount ? ` (+${undoneCount} невикон.)` : ''}
@@ -8424,9 +8451,14 @@
           ${ICONS.download} PDF оцінок
         </button>
       </div>
-      <button class="btn btn-secondary btn-sm btn-block" style="margin-bottom:12px;" type="button" onclick="openMeetingForm(null, '${esc(emp.storeId)}', '${esc(emp.id)}')">
-        ${ICONS.plus} Нова зустріч із співробітником
-      </button>
+      <div class="audit-actions-bar" style="margin-bottom:12px;">
+        <button class="btn btn-secondary btn-sm" type="button" onclick="openMeetingForm(null, '${esc(emp.storeId)}', '${esc(emp.id)}')">
+          ${ICONS.plus} Нова зустріч
+        </button>
+        <button class="btn btn-soft btn-sm" type="button" onclick="openMeetingsPdfReportModal({ scope: 'employee', storeId: '${esc(emp.storeId)}', employeeId: '${esc(emp.id)}' })">
+          ${ICONS.download} PDF зустрічей
+        </button>
+      </div>
 
       <div class="detail-block">
         <div class="detail-label">Засвоєні тематики (${masteredTopics.length})</div>
@@ -8968,6 +9000,16 @@
           <div style="font-weight:700;font-size:15px;margin-bottom:2px;">PDF-звіт по оцінках консультацій</div>
           <div style="font-size:12.5px;color:var(--text-secondary);line-height:1.4;">
             Візуальний звіт по всіх співробітниках магазину або окремому співробітнику за обраний день чи місяць (графік динаміки, 7 блоків, зони росту, кожна анкета).
+          </div>
+        </div>
+      </button>
+
+      <button type="button" class="export-option-card" onclick="openMeetingsPdfReportModal({ scope: 'store', storeId: '${esc(store.id)}' })">
+        <span class="export-icon-box" style="background:var(--primary-soft);color:var(--primary);">ЗСТ</span>
+        <div style="flex:1;min-width:0;">
+          <div style="font-weight:700;font-size:15px;margin-bottom:2px;">PDF-звіт по навчальних зустрічах</div>
+          <div style="font-size:12.5px;color:var(--text-secondary);line-height:1.4;">
+            Візуальний звіт по зустрічах магазину чи співробітника (діаграма статусів, категорії тематик, охоплення команди, чек-листи, нотатки та план наступних кроків).
           </div>
         </div>
       </button>
@@ -11218,6 +11260,1418 @@
       showToast('Помилка створення PDF: ' + (err?.message || ''));
     }
   };
+
+
+
+  // ================= VISUAL MEETINGS PDF REPORT (ALL / STORE / EMPLOYEE / SINGLE) =================
+  function getFilteredMeetingsForReport(dr) {
+    const status = dr.status || 'all';
+    return (state.data.meetings || []).filter(m => {
+      if (dr.scope === 'store' && m.storeId !== dr.storeId) return false;
+      if (dr.scope === 'employee' && m.employeeId !== dr.employeeId) return false;
+      if (status !== 'all' && (m.result || 'in_progress') !== status) return false;
+      const md = String(m.date || '');
+      if (dr.period === 'day') {
+        if (md !== dr.day) return false;
+      } else if (dr.period === 'month') {
+        if (md.slice(0, 7) !== dr.month) return false;
+      } else if (dr.period === 'range') {
+        if (dr.dateFrom && md < dr.dateFrom) return false;
+        if (dr.dateTo && md > dr.dateTo) return false;
+      }
+      return true;
+    }).sort((a, b) => (a.date || '').localeCompare(b.date || '') || String(a.id || '').localeCompare(String(b.id || '')));
+  }
+
+  function summarizeMeetingsList(list) {
+    const meetings = Array.isArray(list) ? list : [];
+    const totalMins = meetings.reduce((s, m) => s + (Number(m.duration) || 0), 0);
+    const avgMins = meetings.length ? Math.round(totalMins / meetings.length) : 0;
+    let mastered = 0, practice = 0, inProgress = 0;
+    let clDone = 0, clTotal = 0;
+    const allConsults = [];
+    const empIds = new Set();
+    const storeIds = new Set();
+    const catMap = new Map();
+    const topicCountMap = new Map();
+
+    meetings.forEach(m => {
+      const r = m.result || 'in_progress';
+      if (r === 'mastered') mastered++;
+      else if (r === 'practice') practice++;
+      else inProgress++;
+
+      if (m.employeeId) empIds.add(m.employeeId);
+      if (m.storeId) storeIds.add(m.storeId);
+
+      const cl = Array.isArray(m.checklist) ? m.checklist : [];
+      clTotal += cl.length;
+      clDone += cl.filter(i => i.done).length;
+
+      (m.consultations || []).forEach(c => allConsults.push(c));
+
+      (m.topicIds || []).forEach(tid => {
+        const tp = getTopic(tid);
+        if (!tp) return;
+        const cKey = topicCategoryKey(tp);
+        const rawCat = String(tp.category || 'Загальне').trim() || 'Загальне';
+        if (!catMap.has(cKey)) catMap.set(cKey, { key: cKey, label: rawCat, count: 0 });
+        const grp = catMap.get(cKey);
+        grp.count += 1;
+        if (rawCat === rawCat.toUpperCase() && grp.label !== grp.label.toUpperCase()) grp.label = rawCat;
+
+        if (!topicCountMap.has(tp.id)) topicCountMap.set(tp.id, { id: tp.id, title: tp.title, category: grp.label, count: 0 });
+        topicCountMap.get(tp.id).count += 1;
+      });
+    });
+
+    const audit = aggregateConsultations(allConsults);
+    const clPct = clTotal > 0 ? Math.round((clDone / clTotal) * 100) : null;
+    const masteredPct = meetings.length ? Math.round((mastered / meetings.length) * 100) : 0;
+    const categories = [...catMap.values()].sort((a, b) => b.count - a.count);
+    const topTopics = [...topicCountMap.values()].sort((a, b) => b.count - a.count || a.title.localeCompare(b.title, 'uk'));
+    const planned = meetings
+      .filter(m => m.nextDate || (m.nextPlan && String(m.nextPlan).trim()))
+      .sort((a, b) => {
+        if (a.nextDate && b.nextDate) return a.nextDate.localeCompare(b.nextDate);
+        if (a.nextDate) return -1;
+        if (b.nextDate) return 1;
+        return (a.date || '').localeCompare(b.date || '');
+      });
+
+    return {
+      count: meetings.length,
+      totalMins,
+      avgMins,
+      mastered,
+      practice,
+      inProgress,
+      masteredPct,
+      clDone,
+      clTotal,
+      clPct,
+      uniqueEmps: empIds.size,
+      uniqueStores: storeIds.size,
+      audit,
+      categories,
+      topTopics,
+      planned
+    };
+  }
+
+  function getMeetingsReportPeriodTitle(dr) {
+    if (dr.period === 'day') return `За день: ${formatDate(dr.day)}`;
+    if (dr.period === 'month') return formatMonthLabel(dr.month);
+    if (dr.period === 'all') return 'Усі дати';
+    if (dr.dateFrom && dr.dateTo) return `${formatDate(dr.dateFrom)} – ${formatDate(dr.dateTo)}`;
+    if (dr.dateFrom) return `З ${formatDate(dr.dateFrom)}`;
+    if (dr.dateTo) return `До ${formatDate(dr.dateTo)}`;
+    return 'Усі дати';
+  }
+
+  window.openMeetingsPdfReportModal = function(prefill = null) {
+    const pf = prefill || {};
+    let scope = pf.scope || (state.selectedStoreId !== 'all' ? 'store' : 'all');
+    let storeId = pf.storeId || (state.selectedStoreId !== 'all' ? state.selectedStoreId : (state.data.stores[0]?.id || ''));
+    let employeeId = pf.employeeId || '';
+
+    if (employeeId && getEmployee(employeeId) && !pf.storeId) {
+      storeId = getEmployee(employeeId).storeId;
+    }
+    if (scope !== 'all' && !getStore(storeId)) {
+      if (state.data.stores.length) storeId = state.data.stores[0].id;
+      else scope = 'all';
+    }
+    const storeEmps = state.data.employees.filter(e => e.storeId === storeId);
+    if (scope === 'employee' && !storeEmps.some(e => e.id === employeeId)) {
+      employeeId = storeEmps[0]?.id || '';
+      if (!employeeId) scope = 'store';
+    }
+
+    const period = pf.period || 'month';
+    const day = pf.day || todayStr();
+    const month = pf.month || currentMonthStr();
+    const status = pf.status || (state.meetingStatusFilter !== 'all' ? state.meetingStatusFilter : 'all');
+
+    // If current month has no meetings, default smoothly to the latest month with meetings? Keep current month if user expects month, or prefill range; quick chips will help!
+    state.draftMeetingsReport = {
+      scope,
+      storeId,
+      employeeId,
+      period,
+      day,
+      month,
+      dateFrom: pf.dateFrom || todayStr(-29),
+      dateTo: pf.dateTo || todayStr(),
+      status,
+      includeDetails: pf.includeDetails !== undefined ? !!pf.includeDetails : true,
+      includeChecklists: pf.includeChecklists !== undefined ? !!pf.includeChecklists : true
+    };
+    renderMeetingsPdfReportModal();
+  };
+
+  window.setMeetingsReportField = function(field, val) {
+    const dr = state.draftMeetingsReport;
+    if (!dr) return;
+    dr[field] = val;
+    if (field === 'storeId') {
+      const emps = state.data.employees.filter(e => e.storeId === val);
+      dr.employeeId = emps[0]?.id || '';
+    }
+    if (field === 'scope' && val === 'store' && !getStore(dr.storeId)) {
+      dr.storeId = state.data.stores[0]?.id || '';
+    }
+    if (field === 'scope' && val === 'employee') {
+      if (!getStore(dr.storeId)) dr.storeId = state.data.stores[0]?.id || '';
+      const emps = state.data.employees.filter(e => e.storeId === dr.storeId);
+      if (!emps.some(e => e.id === dr.employeeId)) dr.employeeId = emps[0]?.id || '';
+    }
+    renderMeetingsPdfReportModal();
+  };
+
+  window.applyMeetingsReportRangePreset = function(preset) {
+    const dr = state.draftMeetingsReport;
+    if (!dr) return;
+    dr.period = 'range';
+    if (preset === '7d') {
+      dr.dateFrom = todayStr(-6);
+      dr.dateTo = todayStr();
+    } else if (preset === '30d') {
+      dr.dateFrom = todayStr(-29);
+      dr.dateTo = todayStr();
+    } else if (preset === 'year') {
+      const y = new Date().getFullYear();
+      dr.dateFrom = `${y}-01-01`;
+      dr.dateTo = todayStr();
+    } else if (preset === 'all') {
+      dr.dateFrom = '';
+      dr.dateTo = '';
+    }
+    renderMeetingsPdfReportModal();
+  };
+
+  window.jumpMeetingsReportPeriod = function(period, val) {
+    const dr = state.draftMeetingsReport;
+    if (!dr) return;
+    dr.period = period;
+    if (period === 'day') dr.day = val;
+    else if (period === 'month') dr.month = val;
+    renderMeetingsPdfReportModal();
+  };
+
+  function renderMeetingsPdfReportModal() {
+    const dr = state.draftMeetingsReport;
+    if (!dr) return;
+
+    const storeOptions = state.data.stores.length
+      ? state.data.stores.map(s => `<option value="${esc(s.id)}" ${dr.storeId === s.id ? 'selected' : ''}>${esc(s.name)}</option>`).join('')
+      : `<option value="">Магазинів ще немає</option>`;
+
+    const storeEmps = state.data.employees.filter(e => e.storeId === dr.storeId);
+    const empOptions = storeEmps.length
+      ? storeEmps.map(e => `<option value="${esc(e.id)}" ${dr.employeeId === e.id ? 'selected' : ''}>${esc(e.name)}${e.role ? ' — ' + esc(e.role) : ''}</option>`).join('')
+      : `<option value="">Немає співробітників у магазині</option>`;
+
+    const matched = getFilteredMeetingsForReport(dr);
+    const sum = summarizeMeetingsList(matched);
+
+    let quickJumpHtml = '';
+    if (!matched.length) {
+      const pool = getFilteredMeetingsForReport({ ...dr, period: 'all' });
+      if (pool.length) {
+        const vals = [...new Set(pool.map(m => dr.period === 'day' ? m.date : String(m.date || '').slice(0, 7)).filter(Boolean))].sort((a, b) => b.localeCompare(a)).slice(0, 5);
+        quickJumpHtml = `
+          <div style="font-size:12px;color:var(--text-secondary);margin-top:8px;">Є зустрічі за:</div>
+          <div class="quick-chips">
+            ${dr.period !== 'range' ? vals.map(v => `
+              <button type="button" class="quick-chip active" onclick="jumpMeetingsReportPeriod('${dr.period}', '${esc(v)}')">
+                ${esc(dr.period === 'day' ? formatDate(v) : formatMonthLabel(v))}
+              </button>
+            `).join('') : ''}
+            <button type="button" class="quick-chip" onclick="applyMeetingsReportRangePreset('all')">Усі дати (${pool.length})</button>
+          </div>
+        `;
+      }
+    }
+
+    const previewHtml = matched.length ? `
+      <div class="report-preview-box">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:5px;">
+          <strong style="font-size:14px;">Знайдено зустрічей: ${sum.count}</strong>
+          <span class="badge badge-blue">${formatDuration(sum.totalMins)}</span>
+        </div>
+        <div style="font-size:12.5px;color:var(--text-secondary);line-height:1.45;">
+          <span style="color:var(--green);font-weight:700;">Засвоєно: ${sum.mastered}</span> •
+          <span style="color:var(--orange);font-weight:700;">Практика: ${sum.practice}</span> •
+          <span style="color:var(--primary);font-weight:700;">В процесі: ${sum.inProgress}</span>
+        </div>
+        <div style="font-size:12px;color:var(--text-secondary);margin-top:4px;">
+          Співробітників: <strong>${sum.uniqueEmps}</strong>
+          ${dr.scope === 'all' ? ` • Магазинів: <strong>${sum.uniqueStores}</strong>` : ''}
+          ${sum.clPct !== null ? ` • Чек-лист: <strong>${sum.clPct}%</strong>` : ''}
+          ${sum.audit.count ? ` • Оцінки конс.: <strong>${sum.audit.avgPct}% (${sum.audit.count})</strong>` : ''}
+        </div>
+      </div>
+    ` : `
+      <div class="report-preview-box empty">
+        <div style="font-weight:700;font-size:13.5px;color:var(--orange);">За обраний період зустрічей не знайдено</div>
+        <div style="font-size:12px;color:var(--text-secondary);margin-top:2px;">Оберіть інший період, статус або охоплення звіту.</div>
+        ${quickJumpHtml}
+      </div>
+    `;
+
+    const isAllRange = dr.period === 'range' && !dr.dateFrom && !dr.dateTo;
+
+    const html = `
+      <div class="form-section">
+        <div class="form-section-title">Охоплення звіту</div>
+        <div class="segmented">
+          <button type="button" class="seg-btn ${dr.scope === 'all' ? 'active-blue' : ''}" onclick="setMeetingsReportField('scope', 'all')">Усі магазини</button>
+          <button type="button" class="seg-btn ${dr.scope === 'store' ? 'active-blue' : ''}" onclick="setMeetingsReportField('scope', 'store')">Магазин</button>
+          <button type="button" class="seg-btn ${dr.scope === 'employee' ? 'active-blue' : ''}" onclick="setMeetingsReportField('scope', 'employee')">Співробітник</button>
+        </div>
+        ${dr.scope !== 'all' ? `
+          <div class="field" style="margin-top:12px;">
+            <label for="mr_store">Магазин</label>
+            <select id="mr_store" onchange="setMeetingsReportField('storeId', this.value)">${storeOptions}</select>
+          </div>
+        ` : ''}
+        ${dr.scope === 'employee' ? `
+          <div class="field">
+            <label for="mr_emp">Співробітник</label>
+            <select id="mr_emp" onchange="setMeetingsReportField('employeeId', this.value)">${empOptions}</select>
+          </div>
+        ` : ''}
+      </div>
+
+      <div class="form-section">
+        <div class="form-section-title">Період</div>
+        <div class="segmented">
+          <button type="button" class="seg-btn ${dr.period === 'day' ? 'active-blue' : ''}" onclick="setMeetingsReportField('period', 'day')">За день</button>
+          <button type="button" class="seg-btn ${dr.period === 'month' ? 'active-blue' : ''}" onclick="setMeetingsReportField('period', 'month')">За місяць</button>
+          <button type="button" class="seg-btn ${dr.period === 'range' ? 'active-blue' : ''}" onclick="setMeetingsReportField('period', 'range')">За період</button>
+        </div>
+        ${dr.period === 'day' ? `
+          <div class="field" style="margin-top:12px;">
+            <label for="mr_day">Оберіть день</label>
+            <input id="mr_day" type="date" value="${esc(dr.day)}" onchange="setMeetingsReportField('day', this.value)" />
+          </div>
+        ` : (dr.period === 'month' ? `
+          <div class="field" style="margin-top:12px;">
+            <label for="mr_month">Оберіть місяць</label>
+            <input id="mr_month" type="month" value="${esc(dr.month)}" onchange="setMeetingsReportField('month', this.value)" />
+          </div>
+        ` : `
+          <div class="row-2" style="margin-top:12px;">
+            <div class="field">
+              <label for="mr_from">Від</label>
+              <input id="mr_from" type="date" value="${esc(dr.dateFrom || '')}" onchange="setMeetingsReportField('dateFrom', this.value)" />
+            </div>
+            <div class="field">
+              <label for="mr_to">До</label>
+              <input id="mr_to" type="date" value="${esc(dr.dateTo || '')}" onchange="setMeetingsReportField('dateTo', this.value)" />
+            </div>
+          </div>
+          <div class="quick-chips">
+            <button type="button" class="quick-chip" onclick="applyMeetingsReportRangePreset('7d')">7 днів</button>
+            <button type="button" class="quick-chip" onclick="applyMeetingsReportRangePreset('30d')">30 днів</button>
+            <button type="button" class="quick-chip" onclick="applyMeetingsReportRangePreset('year')">Цей рік</button>
+            <button type="button" class="quick-chip ${isAllRange ? 'active' : ''}" onclick="applyMeetingsReportRangePreset('all')">Усі дати</button>
+          </div>
+        `)}
+      </div>
+
+      <div class="form-section">
+        <div class="form-section-title">Статус та вміст PDF</div>
+        <div class="pills-scroll" style="margin-bottom:8px;">
+          <button type="button" class="pill ${dr.status === 'all' ? 'active' : ''}" onclick="setMeetingsReportField('status', 'all')">Усі статуси</button>
+          <button type="button" class="pill ${dr.status === 'mastered' ? 'active' : ''}" onclick="setMeetingsReportField('status', 'mastered')">Засвоєно</button>
+          <button type="button" class="pill ${dr.status === 'practice' ? 'active' : ''}" onclick="setMeetingsReportField('status', 'practice')">Практика</button>
+          <button type="button" class="pill ${dr.status === 'in_progress' ? 'active' : ''}" onclick="setMeetingsReportField('status', 'in_progress')">В процесі</button>
+        </div>
+
+        <label class="check-inline-label">
+          <input type="checkbox" ${dr.includeDetails ? 'checked' : ''} onchange="setMeetingsReportField('includeDetails', this.checked)" />
+          <span>Включати картки кожної зустрічі (теми, підсумки, план наступної)</span>
+        </label>
+        ${dr.includeDetails ? `
+          <label class="check-inline-label">
+            <input type="checkbox" ${dr.includeChecklists ? 'checked' : ''} onchange="setMeetingsReportField('includeChecklists', this.checked)" />
+            <span>Включати пункти чек-листів та підсумок оцінених консультацій</span>
+          </label>
+        ` : ''}
+      </div>
+
+      ${previewHtml}
+
+      <button type="button" class="btn btn-primary btn-block" onclick="exportMeetingsReportPDF()" ${matched.length === 0 ? 'style="opacity:0.55;"' : ''}>
+        ${ICONS.download} Сформувати візуальний PDF-звіт
+      </button>
+    `;
+
+    openModal('PDF-звіт зустрічей', html);
+  }
+
+  window.exportSingleMeetingPDF = async function(meetingId) {
+    const m = getMeeting(meetingId);
+    if (!m) return;
+    const store = getStore(m.storeId);
+    const emp = getEmployee(m.employeeId);
+    const who = sanitizeFilename(emp?.name || store?.name || 'zustrich');
+    await generateAndExportMeetingsPDF({
+      meetings: [m],
+      scope: 'single',
+      store,
+      emp,
+      periodTitle: formatDate(m.date),
+      statusFilter: 'all',
+      includeDetails: true,
+      includeChecklists: true,
+      fileName: `zustrich_${who}_${m.date || todayStr()}.pdf`,
+      closeOnSuccess: false
+    });
+  };
+
+  window.exportMeetingsReportPDF = async function() {
+    const dr = state.draftMeetingsReport;
+    if (!dr) return;
+    const store = dr.scope !== 'all' ? getStore(dr.storeId) : null;
+    const emp = dr.scope === 'employee' ? getEmployee(dr.employeeId) : null;
+    if (dr.scope !== 'all' && !store) { showToast('Оберіть магазин'); return; }
+    if (dr.scope === 'employee' && !emp) { showToast('Оберіть співробітника'); return; }
+
+    const meetings = getFilteredMeetingsForReport(dr);
+    if (!meetings.length) {
+      showToast('Немає зустрічей за обраними фільтрами');
+      return;
+    }
+
+    const periodTitle = getMeetingsReportPeriodTitle(dr);
+    const periodSlug = dr.period === 'day'
+      ? (dr.day || todayStr())
+      : (dr.period === 'month' ? (dr.month || currentMonthStr()) : (`${dr.dateFrom || 'all'}_${dr.dateTo || 'now'}`));
+    const whoSlug = dr.scope === 'all'
+      ? 'vsi_mahazyny'
+      : (dr.scope === 'store'
+        ? `magazyn_${sanitizeFilename(getStoreExcelBundle(store)?.outlet || store.name)}`
+        : `spivrobitnyk_${sanitizeFilename(emp.name)}`);
+
+    await generateAndExportMeetingsPDF({
+      meetings,
+      scope: dr.scope,
+      store,
+      emp,
+      periodTitle,
+      statusFilter: dr.status || 'all',
+      includeDetails: !!dr.includeDetails,
+      includeChecklists: !!dr.includeChecklists,
+      fileName: `zustrichi_${whoSlug}_${periodSlug}.pdf`,
+      closeOnSuccess: true
+    });
+  };
+
+  async function generateAndExportMeetingsPDF(opts) {
+    const {
+      meetings, scope, store, emp, periodTitle, statusFilter,
+      includeDetails, includeChecklists, fileName, closeOnSuccess
+    } = opts;
+
+    showToast('Формування візуального PDF-звіту зустрічей...');
+    await new Promise(r => setTimeout(r, 40));
+
+    try {
+      const sum = summarizeMeetingsList(meetings);
+      const isSingle = scope === 'single';
+      const W = 1240, H = 1754; // A4 @ 150 DPI
+      const M = 56;
+      const CW = W - M * 2;
+      const FONT = '-apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
+
+      const PAL = {
+        navy: '#0F172A',
+        crimson: '#E60000',
+        bg: '#F8FAFC',
+        card: '#FFFFFF',
+        border: '#E2E8F0',
+        text: '#0F172A',
+        muted: '#64748B',
+        light: '#F1F5F9',
+        green: { fg: '#15803D', bg: '#DCFCE7', bd: '#86EFAC', bar: '#22C55E' },
+        orange: { fg: '#B45309', bg: '#FEF3C7', bd: '#FCD34D', bar: '#F59E0B' },
+        red: { fg: '#B91C1C', bg: '#FEE2E2', bd: '#FCA5A5', bar: '#EF4444' },
+        purple: { fg: '#6B21A8', bg: '#F3E8FF', bd: '#D8B4FE', bar: '#9333EA' },
+        blue: { fg: '#1D4ED8', bg: '#DBEAFE', bd: '#93C5FD', bar: '#2563EB' },
+        gray: { fg: '#475569', bg: '#F1F5F9', bd: '#CBD5E1', bar: '#94A3B8' }
+      };
+
+      const statusPal = (res) => res === 'mastered' ? PAL.green : (res === 'practice' ? PAL.orange : PAL.blue);
+      const statusShort = (res) => res === 'mastered' ? 'Засвоєно' : (res === 'practice' ? 'Практика' : 'В процесі');
+
+      const pages = [];
+      let canvas, ctx, y = M;
+
+      const rRect = (x, yy, w, h, r, fill, stroke, lineW = 1.5) => {
+        if (w <= 0 || h <= 0) return;
+        const rr = Math.min(r, w / 2, h / 2);
+        ctx.beginPath();
+        ctx.moveTo(x + rr, yy);
+        ctx.arcTo(x + w, yy, x + w, yy + h, rr);
+        ctx.arcTo(x + w, yy + h, x, yy + h, rr);
+        ctx.arcTo(x, yy + h, x, yy, rr);
+        ctx.arcTo(x, yy, x + w, yy, rr);
+        ctx.closePath();
+        if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+        if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lineW; ctx.stroke(); }
+      };
+
+      const wrapText = (txt, maxW, font) => {
+        ctx.font = font;
+        const paragraphs = String(txt || '').split('\n');
+        const out = [];
+        for (const para of paragraphs) {
+          const words = para.trim().split(/\s+/).filter(Boolean);
+          if (!words.length) continue;
+          let cur = '';
+          for (const w of words) {
+            const test = cur ? cur + ' ' + w : w;
+            if (ctx.measureText(test).width <= maxW) {
+              cur = test;
+            } else {
+              if (cur) out.push(cur);
+              if (ctx.measureText(w).width <= maxW) {
+                cur = w;
+              } else {
+                // Hard-break ultra-long token
+                let chunk = '';
+                for (const ch of w) {
+                  if (ctx.measureText(chunk + ch).width <= maxW) chunk += ch;
+                  else {
+                    if (chunk) out.push(chunk);
+                    chunk = ch;
+                  }
+                }
+                cur = chunk;
+              }
+            }
+          }
+          if (cur) out.push(cur);
+        }
+        return out;
+      };
+
+      const truncText = (txt, maxW, font) => {
+        ctx.font = font;
+        let s = String(txt || '');
+        if (ctx.measureText(s).width <= maxW) return s;
+        while (s.length > 1 && ctx.measureText(s + '…').width > maxW) s = s.slice(0, -1);
+        return s + '…';
+      };
+
+      const drawBadge = (text, x, yy, toneObj, fontSize = 15, padX = 12, h = 28) => {
+        ctx.font = `700 ${fontSize}px ${FONT}`;
+        const tw = ctx.measureText(text).width;
+        const bw = tw + padX * 2;
+        rRect(x, yy, bw, h, h / 2, toneObj.bg, toneObj.bd, 1.2);
+        ctx.fillStyle = toneObj.fg;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(text, x + bw / 2, yy + h / 2 + 1);
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'alphabetic';
+        return bw;
+      };
+
+      const bundle = store ? getStoreExcelBundle(store) : null;
+      const kickerLabel = scope === 'all'
+        ? 'НАВЧАЛЬНІ ЗУСТРІЧІ • УСІ МАГАЗИНИ'
+        : (scope === 'store'
+          ? 'НАВЧАЛЬНІ ЗУСТРІЧІ • МАГАЗИН'
+          : (scope === 'single' ? 'КАРТКА НАВЧАЛЬНОЇ ЗУСТРІЧІ' : 'НАВЧАЛЬНІ ЗУСТРІЧІ • СПІВРОБІТНИК'));
+
+      const headerTitle = scope === 'all'
+        ? 'Звіт по навчальних зустрічах'
+        : (scope === 'store' ? (store?.name || 'Магазин') : (emp?.name || 'Співробітника видалено'));
+
+      const headerSub = scope === 'all'
+        ? `Магазинів у звіті: ${sum.uniqueStores} з ${state.data.stores.length}  •  Охоплено співробітників: ${sum.uniqueEmps}`
+        : (scope === 'store'
+          ? [bundle?.outlet || '', store?.address || ''].filter(Boolean).join('  •  ')
+          : [emp?.role || 'Співробітник', emp?.login || '', store?.name || 'Без магазину'].filter(Boolean).join('  •  '));
+
+      const statusNote = statusFilter !== 'all'
+        ? `  •  Фільтр: ${RESULT_META[statusFilter]?.label || statusFilter}`
+        : '';
+
+      const headerLine3 = isSingle
+        ? `Дата: ${formatDate(meetings[0].date)}  •  Тривалість: ${formatDuration(meetings[0].duration)}  •  Статус: ${(RESULT_META[meetings[0].result] || RESULT_META.in_progress).label}`
+        : `Зустрічей: ${sum.count}  •  Час навчання: ${formatDuration(sum.totalMins)}  •  Оцінок конс.: ${sum.audit.count}${statusNote}`;
+
+      const startPage = (isFirst) => {
+        canvas = document.createElement('canvas');
+        canvas.width = W;
+        canvas.height = H;
+        ctx = canvas.getContext('2d');
+        ctx.fillStyle = PAL.bg;
+        ctx.fillRect(0, 0, W, H);
+        pages.push(canvas);
+
+        if (isFirst) {
+          rRect(M, 42, CW, 192, 22, PAL.navy, null);
+          ctx.fillStyle = PAL.crimson;
+          ctx.fillRect(M, 42, 12, 192);
+
+          drawBadge(
+            kickerLabel,
+            M + 36, 62,
+            { fg: '#FFFFFF', bg: 'rgba(230,0,0,0.88)', bd: 'rgba(255,255,255,0.22)' },
+            14, 14, 28
+          );
+
+          ctx.font = `700 18px ${FONT}`;
+          const pw = Math.min(340, ctx.measureText(periodTitle).width + 32);
+          rRect(W - M - pw - 24, 60, pw, 42, 12, 'rgba(255,255,255,0.14)', 'rgba(255,255,255,0.24)', 1);
+          ctx.fillStyle = '#FFFFFF';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(truncText(periodTitle, pw - 20, `700 18px ${FONT}`), W - M - 24 - pw / 2, 81);
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'alphabetic';
+
+          ctx.fillStyle = '#FFFFFF';
+          ctx.font = `800 32px ${FONT}`;
+          ctx.fillText(truncText(headerTitle, CW - pw - 90, `800 32px ${FONT}`), M + 36, 134);
+
+          ctx.fillStyle = '#CBD5E1';
+          ctx.font = `500 19px ${FONT}`;
+          ctx.fillText(truncText(headerSub || 'План навчання персоналу', CW - 84, `500 19px ${FONT}`), M + 36, 174);
+
+          ctx.fillStyle = '#94A3B8';
+          ctx.font = `500 16.5px ${FONT}`;
+          ctx.fillText(truncText(headerLine3, CW - 84, `500 16.5px ${FONT}`), M + 36, 209);
+
+          y = 262;
+        } else {
+          ctx.fillStyle = PAL.crimson;
+          ctx.fillRect(M, 42, 6, 36);
+          ctx.fillStyle = PAL.text;
+          ctx.font = `700 21px ${FONT}`;
+          ctx.fillText(truncText(`Звіт зустрічей — ${headerTitle}`, CW - 300, `700 21px ${FONT}`), M + 18, 67);
+          ctx.fillStyle = PAL.muted;
+          ctx.font = `600 17px ${FONT}`;
+          ctx.textAlign = 'right';
+          ctx.fillText(truncText(periodTitle, 260, `600 17px ${FONT}`), W - M, 67);
+          ctx.textAlign = 'left';
+          ctx.strokeStyle = PAL.border;
+          ctx.lineWidth = 1.5;
+          ctx.beginPath(); ctx.moveTo(M, 90); ctx.lineTo(W - M, 90); ctx.stroke();
+          y = 114;
+        }
+      };
+
+      const ensureSpace = (neededH) => {
+        if (y + neededH > H - 80) startPage(false);
+      };
+
+      const drawSectionTitle = (title, rightText = '') => {
+        ensureSpace(64);
+        ctx.fillStyle = PAL.text;
+        ctx.font = `800 22px ${FONT}`;
+        ctx.fillText(title, M, y + 25);
+        if (rightText) {
+          ctx.fillStyle = PAL.muted;
+          ctx.font = `600 16.5px ${FONT}`;
+          ctx.textAlign = 'right';
+          ctx.fillText(rightText, W - M, y + 25);
+          ctx.textAlign = 'left';
+        }
+        y += 38;
+      };
+
+      // ===== PAGE 1: SUMMARY KPI TILES =====
+      startPage(true);
+
+      const qGap = 16;
+      const qW = (CW - qGap * 3) / 4;
+      const qH = 128;
+
+      let summaryTiles;
+      if (isSingle) {
+        const m0 = meetings[0];
+        const m0Pal = statusPal(m0.result);
+        const m0Aud = sum.audit;
+        summaryTiles = [
+          { lbl: 'Тривалість', val: formatDuration(m0.duration), sub: `Дата: ${formatDate(m0.date)}`, pal: PAL.blue },
+          { lbl: 'Статус теми', val: statusShort(m0.result), sub: (m0.topicIds || []).length ? `Тематик: ${m0.topicIds.length}` : 'Без прив’язки тем', pal: m0Pal },
+          { lbl: 'Чек-лист', val: sum.clPct !== null ? `${sum.clPct}%` : '—', sub: sum.clTotal ? `${sum.clDone} з ${sum.clTotal} пунктів` : 'Не додано', pal: sum.clPct !== null ? PAL[scoreTone(sum.clPct)] : PAL.gray },
+          { lbl: 'Консультації', val: m0Aud.count ? `${m0Aud.avgPct}%` : '—', sub: m0Aud.count ? `Оцінено: ${m0Aud.count}/${MAX_CONSULTATIONS}` : 'Ще не оцінено', pal: m0Aud.count ? PAL[scoreTone(m0Aud.avgPct)] : PAL.gray }
+        ];
+      } else {
+        const fourthTile = sum.audit.count
+          ? { lbl: 'Оцінка конс.', val: `${sum.audit.avgPct}%`, sub: `Конс.: ${sum.audit.count} • Чек-лист: ${sum.clPct !== null ? sum.clPct + '%' : '—'}`, pal: PAL[scoreTone(sum.audit.avgPct)] }
+          : { lbl: 'Чек-листи', val: sum.clPct !== null ? `${sum.clPct}%` : '—', sub: sum.clTotal ? `Виконано: ${sum.clDone} з ${sum.clTotal}` : 'Пункти не додано', pal: sum.clPct !== null ? PAL[scoreTone(sum.clPct)] : PAL.gray };
+
+        summaryTiles = [
+          { lbl: 'Зустрічей', val: `${sum.count}`, sub: scope === 'all' ? `Маг.: ${sum.uniqueStores} • Людей: ${sum.uniqueEmps}` : (scope === 'store' ? `Людей у звіті: ${sum.uniqueEmps}` : `По співробітнику`), pal: PAL.blue },
+          { lbl: 'Час навчання', val: formatDuration(sum.totalMins), sub: `Сер.: ${sum.avgMins} хв / зустріч`, pal: PAL.purple },
+          { lbl: 'Засвоєно', val: `${sum.masteredPct}%`, sub: `${sum.mastered} засв. • ${sum.practice} прак. • ${sum.inProgress} проц.`, pal: sum.masteredPct >= 70 ? PAL.green : (sum.masteredPct >= 40 ? PAL.orange : PAL.gray) },
+          fourthTile
+        ];
+      }
+
+      summaryTiles.forEach((st, idx) => {
+        const x = M + idx * (qW + qGap);
+        rRect(x, y, qW, qH, 16, st.pal.bg, st.pal.bd, 2);
+        ctx.fillStyle = st.pal.fg;
+        ctx.font = `700 17px ${FONT}`;
+        ctx.fillText(st.lbl, x + 18, y + 32);
+        const valFont = st.val.length > 9 ? `800 28px ${FONT}` : `800 35px ${FONT}`;
+        ctx.font = valFont;
+        ctx.fillText(truncText(st.val, qW - 34, valFont), x + 18, y + 78);
+        ctx.globalAlpha = 0.88;
+        ctx.font = `600 14.5px ${FONT}`;
+        ctx.fillText(truncText(st.sub, qW - 32, `600 14.5px ${FONT}`), x + 18, y + 110);
+        ctx.globalAlpha = 1;
+      });
+      y += qH + 24;
+
+      // ===== MULTI-MEETING CHARTS ROW: DONUT (STATUS) + BARS (CATEGORIES) =====
+      if (!isSingle) {
+        ensureSpace(268);
+        const colGap = 20;
+        const leftW = Math.round((CW - colGap) * 0.48);
+        const rightW = CW - colGap - leftW;
+        const cardH = 248;
+
+        // Left: Donut Chart of Meeting Results
+        rRect(M, y, leftW, cardH, 16, PAL.card, PAL.border, 1.5);
+        ctx.fillStyle = PAL.text;
+        ctx.font = `800 19px ${FONT}`;
+        ctx.fillText('Розподіл за результатами', M + 22, y + 34);
+
+        const donutCx = M + 118;
+        const donutCy = y + 140;
+        const donutR = 72;
+        const donutThick = 24;
+        const segs = [
+          { label: 'Засвоєно', val: sum.mastered, color: PAL.green.bar, fg: PAL.green.fg },
+          { label: 'Практика', val: sum.practice, color: PAL.orange.bar, fg: PAL.orange.fg },
+          { label: 'В процесі', val: sum.inProgress, color: PAL.blue.bar, fg: PAL.blue.fg }
+        ];
+
+        ctx.beginPath();
+        ctx.arc(donutCx, donutCy, donutR, 0, Math.PI * 2);
+        ctx.strokeStyle = PAL.light;
+        ctx.lineWidth = donutThick;
+        ctx.stroke();
+
+        let angle = -Math.PI / 2;
+        segs.forEach(sg => {
+          if (!sg.val || !sum.count) return;
+          const sweep = (sg.val / sum.count) * Math.PI * 2;
+          ctx.beginPath();
+          ctx.arc(donutCx, donutCy, donutR, angle, angle + sweep);
+          ctx.strokeStyle = sg.color;
+          ctx.lineWidth = donutThick;
+          ctx.lineCap = 'butt';
+          ctx.stroke();
+          angle += sweep;
+        });
+
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = PAL.text;
+        ctx.font = `800 32px ${FONT}`;
+        ctx.fillText(String(sum.count), donutCx, donutCy - 7);
+        ctx.fillStyle = PAL.muted;
+        ctx.font = `600 13px ${FONT}`;
+        ctx.fillText('зустрічей', donutCx, donutCy + 19);
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'alphabetic';
+
+        const legX = M + 222;
+        segs.forEach((sg, i) => {
+          const ly = y + 92 + i * 44;
+          const pct = sum.count ? Math.round((sg.val / sum.count) * 100) : 0;
+          rRect(legX, ly - 10, 14, 14, 4, sg.color, null);
+          ctx.fillStyle = PAL.text;
+          ctx.font = `700 16px ${FONT}`;
+          ctx.fillText(sg.label, legX + 24, ly + 2);
+          ctx.fillStyle = PAL.muted;
+          ctx.font = `600 14.5px ${FONT}`;
+          ctx.fillText(`${sg.val} шт.  (${pct}%)`, legX + 24, ly + 22);
+        });
+
+        // Right: Horizontal Bar Chart of Topic Categories
+        const rx0 = M + leftW + colGap;
+        rRect(rx0, y, rightW, cardH, 16, PAL.card, PAL.border, 1.5);
+        ctx.fillStyle = PAL.text;
+        ctx.font = `800 19px ${FONT}`;
+        ctx.fillText('Активність за категоріями тем', rx0 + 22, y + 34);
+
+        const topCats = sum.categories.slice(0, 5);
+        if (!topCats.length) {
+          ctx.fillStyle = PAL.muted;
+          ctx.font = `500 16px ${FONT}`;
+          ctx.fillText('Тематики до цих зустрічей ще не прив’язано.', rx0 + 22, y + 132);
+        } else {
+          const maxCat = Math.max(...topCats.map(c => c.count), 1);
+          const catColors = [PAL.blue.bar, PAL.purple.bar, PAL.green.bar, PAL.orange.bar, PAL.crimson];
+          const totalTopicMentions = sum.categories.reduce((a, b) => a + b.count, 0);
+          topCats.forEach((cat, i) => {
+            const cy = y + 62 + i * 35;
+            const share = totalTopicMentions ? Math.round((cat.count / totalTopicMentions) * 100) : 0;
+            ctx.fillStyle = PAL.text;
+            ctx.font = `600 15px ${FONT}`;
+            ctx.fillText(truncText(cat.label, rightW - 140, `600 15px ${FONT}`), rx0 + 22, cy + 12);
+            ctx.textAlign = 'right';
+            ctx.fillStyle = PAL.muted;
+            ctx.font = `700 14px ${FONT}`;
+            ctx.fillText(`${cat.count}× (${share}%)`, rx0 + rightW - 22, cy + 12);
+            ctx.textAlign = 'left';
+            rRect(rx0 + 22, cy + 18, rightW - 44, 10, 5, PAL.light, null);
+            const fw = Math.max(8, (rightW - 44) * (cat.count / maxCat));
+            rRect(rx0 + 22, cy + 18, fw, 10, 5, catColors[i % catColors.length], null);
+          });
+        }
+        y += cardH + 24;
+
+        // ===== TIMELINE STACKED BAR CHART (DAYS OR MONTHS) =====
+        const distinctDays = [...new Set(meetings.map(m => m.date).filter(Boolean))].sort();
+        if (distinctDays.length >= 2) {
+          const firstMs = Date.parse(distinctDays[0]);
+          const lastMs = Date.parse(distinctDays[distinctDays.length - 1]);
+          const spanDays = Number.isFinite(firstMs) && Number.isFinite(lastMs) ? (lastMs - firstMs) / 86400000 : 0;
+          const groupByMonth = distinctDays.length > 16 || spanDays > 45;
+
+          const buckets = new Map();
+          meetings.forEach(m => {
+            if (!m.date) return;
+            const bk = groupByMonth ? String(m.date).slice(0, 7) : m.date;
+            if (!buckets.has(bk)) buckets.set(bk, { key: bk, mastered: 0, practice: 0, in_progress: 0, total: 0, mins: 0 });
+            const obj = buckets.get(bk);
+            const res = m.result || 'in_progress';
+            if (res === 'mastered') obj.mastered++;
+            else if (res === 'practice') obj.practice++;
+            else obj.in_progress++;
+            obj.total++;
+            obj.mins += Number(m.duration) || 0;
+          });
+
+          const sortedB = [...buckets.values()].sort((a, b) => a.key.localeCompare(b.key)).slice(-16);
+          if (sortedB.length >= 2) {
+            ensureSpace(270);
+            drawSectionTitle(
+              groupByMonth ? 'Динаміка зустрічей по місяцях' : 'Динаміка зустрічей по днях',
+              `Періодів: ${buckets.size}${buckets.size > 16 ? ' (показано останні 16)' : ''}`
+            );
+
+            const tChartH = 216;
+            rRect(M, y, CW, tChartH, 16, PAL.card, PAL.border, 1.5);
+
+            // Legend top-left
+            const legItems = [
+              { lbl: 'Засвоєно', col: PAL.green.bar },
+              { lbl: 'Практика', col: PAL.orange.bar },
+              { lbl: 'В процесі', col: PAL.blue.bar }
+            ];
+            let lx = M + 22;
+            legItems.forEach(li => {
+              rRect(lx, y + 16, 12, 12, 3, li.col, null);
+              ctx.fillStyle = PAL.muted;
+              ctx.font = `600 13.5px ${FONT}`;
+              ctx.fillText(li.lbl, lx + 18, y + 27);
+              lx += ctx.measureText(li.lbl).width + 40;
+            });
+
+            const plotX = M + 48, plotY = y + 48, plotW = CW - 76, plotH = tChartH - 96;
+            const maxVal = Math.max(...sortedB.map(b => b.total), 1);
+
+            ctx.strokeStyle = PAL.border;
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(plotX, plotY + plotH);
+            ctx.lineTo(plotX + plotW, plotY + plotH);
+            ctx.stroke();
+
+            const n = sortedB.length;
+            const slotW = plotW / n;
+            const barW = Math.min(54, Math.max(16, slotW * 0.56));
+
+            sortedB.forEach((b, idx) => {
+              const cx = plotX + slotW * idx + slotW / 2;
+              const bx = cx - barW / 2;
+              let curTop = plotY + plotH;
+
+              const drawSeg = (cnt, col) => {
+                if (!cnt) return;
+                const sh = Math.max(4, (cnt / maxVal) * plotH);
+                curTop -= sh;
+                ctx.fillStyle = col;
+                ctx.fillRect(bx, curTop, barW, sh);
+              };
+              drawSeg(b.in_progress, PAL.blue.bar);
+              drawSeg(b.practice, PAL.orange.bar);
+              drawSeg(b.mastered, PAL.green.bar);
+
+              // Subtle top label
+              ctx.textAlign = 'center';
+              ctx.fillStyle = PAL.text;
+              ctx.font = `700 14px ${FONT}`;
+              ctx.fillText(`${b.total}`, cx, curTop - 6);
+
+              let lbl;
+              if (groupByMonth) {
+                const pts = b.key.split('-');
+                const shortMon = ['січ','лют','бер','кві','тра','чер','лип','сер','вер','жов','лис','гру'];
+                lbl = pts.length === 2 ? `${shortMon[(parseInt(pts[1], 10) || 1) - 1] || pts[1]} ${pts[0].slice(2)}` : b.key;
+              } else {
+                const pts = b.key.split('-');
+                lbl = pts.length === 3 ? `${pts[2]}.${pts[1]}` : b.key;
+              }
+              ctx.fillStyle = PAL.muted;
+              ctx.font = `600 12.5px ${FONT}`;
+              ctx.fillText(lbl, cx, plotY + plotH + 19);
+              ctx.font = `500 11.5px ${FONT}`;
+              ctx.fillText(b.mins >= 60 ? `${Math.round(b.mins / 6) / 10}г` : `${b.mins}хв`, cx, plotY + plotH + 35);
+              ctx.textAlign = 'left';
+            });
+
+            y += tChartH + 24;
+          }
+        }
+      }
+
+      // ===== SCOPE-SPECIFIC SUMMARY TABLE =====
+      if (scope === 'all') {
+        const allStores = [...state.data.stores];
+        // Add virtual entry if any meeting references a removed store
+        const knownStoreIds = new Set(allStores.map(s => s.id));
+        const hasOrphanStore = meetings.some(m => !knownStoreIds.has(m.storeId));
+        if (hasOrphanStore) allStores.push({ id: '__missing__', name: 'Без магазину' });
+
+        const rows = allStores.map(st => {
+          const ms = meetings.filter(m => st.id === '__missing__' ? !knownStoreIds.has(m.storeId) : m.storeId === st.id);
+          const sSum = summarizeMeetingsList(ms);
+          return { store: st, sum: sSum };
+        }).sort((a, b) => b.sum.count - a.sum.count || a.store.name.localeCompare(b.store.name, 'uk'));
+
+        if (rows.length) {
+          drawSectionTitle('Зведення по магазинах', `Магазинів у базі: ${state.data.stores.length}`);
+          const cols = [
+            { lbl: 'Магазин', w: 420, align: 'left' },
+            { lbl: 'Зустр.', w: 96, align: 'center' },
+            { lbl: 'Час', w: 126, align: 'center' },
+            { lbl: 'Людей', w: 98, align: 'center' },
+            { lbl: 'Засв. / Прак.', w: 138, align: 'center' },
+            { lbl: 'Чек-лист', w: 125, align: 'center' },
+            { lbl: 'Оцінка', w: CW - 1003, align: 'center' }
+          ];
+          const hdrH = 38, rowH = 36;
+          const drawStoreTblHdr = () => {
+            ensureSpace(hdrH + rowH);
+            rRect(M, y, CW, hdrH, 10, PAL.navy, null);
+            let cx = M;
+            ctx.fillStyle = '#FFFFFF';
+            ctx.font = `700 14.5px ${FONT}`;
+            cols.forEach(col => {
+              ctx.textAlign = col.align;
+              const tx = col.align === 'left' ? cx + 16 : cx + col.w / 2;
+              ctx.fillText(col.lbl, tx, y + 24);
+              cx += col.w;
+            });
+            ctx.textAlign = 'left';
+            y += hdrH;
+          };
+          drawStoreTblHdr();
+          rows.forEach((r, idx) => {
+            if (y + rowH > H - 80) { startPage(false); drawStoreTblHdr(); }
+            const bg = idx % 2 === 1 ? '#F1F5F9' : PAL.card;
+            ctx.fillStyle = bg;
+            ctx.fillRect(M, y, CW, rowH);
+            ctx.strokeStyle = PAL.border;
+            ctx.lineWidth = 0.8;
+            ctx.beginPath(); ctx.moveTo(M, y + rowH); ctx.lineTo(W - M, y + rowH); ctx.stroke();
+
+            const rs = r.sum;
+            let cx = M;
+            ctx.font = `600 14.5px ${FONT}`;
+            ctx.fillStyle = rs.count ? PAL.text : PAL.muted;
+            ctx.fillText(truncText(r.store.name, cols[0].w - 24, `600 14.5px ${FONT}`), cx + 16, y + 23);
+            cx += cols[0].w;
+
+            ctx.textAlign = 'center';
+            ctx.fillStyle = rs.count ? PAL.text : PAL.muted;
+            ctx.fillText(String(rs.count), cx + cols[1].w / 2, y + 23); cx += cols[1].w;
+            ctx.fillText(rs.count ? formatDuration(rs.totalMins) : '—', cx + cols[2].w / 2, y + 23); cx += cols[2].w;
+            ctx.fillText(rs.count ? String(rs.uniqueEmps) : '—', cx + cols[3].w / 2, y + 23); cx += cols[3].w;
+            ctx.fillText(rs.count ? `${rs.mastered} / ${rs.practice}` : '—', cx + cols[4].w / 2, y + 23); cx += cols[4].w;
+
+            ctx.fillStyle = rs.clPct !== null ? PAL[scoreTone(rs.clPct)].fg : PAL.muted;
+            ctx.font = `700 14.5px ${FONT}`;
+            ctx.fillText(rs.clPct !== null ? `${rs.clPct}%` : '—', cx + cols[5].w / 2, y + 23); cx += cols[5].w;
+
+            ctx.fillStyle = rs.audit.count ? PAL[scoreTone(rs.audit.avgPct)].fg : PAL.muted;
+            ctx.fillText(rs.audit.count ? `${rs.audit.avgPct}%` : '—', cx + cols[6].w / 2, y + 23);
+            ctx.textAlign = 'left';
+            y += rowH;
+          });
+          y += 22;
+        }
+      } else if (scope === 'store' && store) {
+        const storeEmps = state.data.employees.filter(e => e.storeId === store.id);
+        const knownEmpIds = new Set(storeEmps.map(e => e.id));
+        const rows = storeEmps.map(e => {
+          const ms = meetings.filter(m => m.employeeId === e.id);
+          const es = summarizeMeetingsList(ms);
+          const last = ms.length ? ms[ms.length - 1].date : null;
+          const mTopics = getEmployeeMasteredTopicIds(e.id);
+          const validMastered = [...mTopics].filter(id => getTopic(id)).length;
+          return { name: e.name, role: e.role || '', sum: es, last, masteredTopics: validMastered };
+        });
+        const orphanMs = meetings.filter(m => !knownEmpIds.has(m.employeeId));
+        if (orphanMs.length) {
+          rows.push({
+            name: 'Інші / видалені',
+            role: '',
+            sum: summarizeMeetingsList(orphanMs),
+            last: orphanMs[orphanMs.length - 1].date,
+            masteredTopics: 0
+          });
+        }
+        rows.sort((a, b) => b.sum.count - a.sum.count || a.name.localeCompare(b.name, 'uk'));
+
+        if (rows.length) {
+          const coveredCnt = rows.filter(r => r.sum.count > 0 && r.name !== 'Інші / видалені').length;
+          drawSectionTitle('Охоплення команди магазину', `Охоплено: ${coveredCnt} з ${storeEmps.length}`);
+          const cols = [
+            { lbl: 'Співробітник', w: 360, align: 'left' },
+            { lbl: 'Зустр.', w: 96, align: 'center' },
+            { lbl: 'Час', w: 126, align: 'center' },
+            { lbl: 'Остання', w: 136, align: 'center' },
+            { lbl: 'Теми (всього)', w: 150, align: 'center' },
+            { lbl: 'Чек-лист', w: 130, align: 'center' },
+            { lbl: 'Оцінка', w: CW - 998, align: 'center' }
+          ];
+          const hdrH = 38, rowH = 36;
+          const drawEmpTblHdr = () => {
+            ensureSpace(hdrH + rowH);
+            rRect(M, y, CW, hdrH, 10, PAL.navy, null);
+            let cx = M;
+            ctx.fillStyle = '#FFFFFF';
+            ctx.font = `700 14.5px ${FONT}`;
+            cols.forEach(col => {
+              ctx.textAlign = col.align;
+              const tx = col.align === 'left' ? cx + 16 : cx + col.w / 2;
+              ctx.fillText(col.lbl, tx, y + 24);
+              cx += col.w;
+            });
+            ctx.textAlign = 'left';
+            y += hdrH;
+          };
+          drawEmpTblHdr();
+          const totalTopicsAll = state.data.topics.length;
+          rows.forEach((r, idx) => {
+            if (y + rowH > H - 80) { startPage(false); drawEmpTblHdr(); }
+            const bg = idx % 2 === 1 ? '#F1F5F9' : PAL.card;
+            ctx.fillStyle = bg;
+            ctx.fillRect(M, y, CW, rowH);
+            ctx.strokeStyle = PAL.border;
+            ctx.lineWidth = 0.8;
+            ctx.beginPath(); ctx.moveTo(M, y + rowH); ctx.lineTo(W - M, y + rowH); ctx.stroke();
+
+            const rs = r.sum;
+            let cx = M;
+            ctx.font = `600 14.5px ${FONT}`;
+            ctx.fillStyle = rs.count ? PAL.text : PAL.muted;
+            const nmTxt = r.role ? `${r.name} (${r.role})` : r.name;
+            ctx.fillText(truncText(nmTxt, cols[0].w - 24, `600 14.5px ${FONT}`), cx + 16, y + 23);
+            cx += cols[0].w;
+
+            ctx.textAlign = 'center';
+            ctx.fillStyle = rs.count ? PAL.text : PAL.muted;
+            ctx.fillText(rs.count ? String(rs.count) : '0', cx + cols[1].w / 2, y + 23); cx += cols[1].w;
+            ctx.fillText(rs.count ? formatDuration(rs.totalMins) : '—', cx + cols[2].w / 2, y + 23); cx += cols[2].w;
+            ctx.fillText(r.last ? formatDate(r.last) : 'Без зустр.', cx + cols[3].w / 2, y + 23); cx += cols[3].w;
+            ctx.fillText(r.name !== 'Інші / видалені' ? `${r.masteredTopics}/${totalTopicsAll}` : '—', cx + cols[4].w / 2, y + 23); cx += cols[4].w;
+
+            ctx.fillStyle = rs.clPct !== null ? PAL[scoreTone(rs.clPct)].fg : PAL.muted;
+            ctx.font = `700 14.5px ${FONT}`;
+            ctx.fillText(rs.clPct !== null ? `${rs.clPct}%` : '—', cx + cols[5].w / 2, y + 23); cx += cols[5].w;
+
+            ctx.fillStyle = rs.audit.count ? PAL[scoreTone(rs.audit.avgPct)].fg : PAL.muted;
+            ctx.fillText(rs.audit.count ? `${rs.audit.avgPct}%` : '—', cx + cols[6].w / 2, y + 23);
+            ctx.textAlign = 'left';
+            y += rowH;
+          });
+          y += 22;
+        }
+      } else if (scope === 'employee' && emp) {
+        const es = getEmployeeStats(emp.id);
+        ensureSpace(120);
+        drawSectionTitle('Загальний прогрес навчання', `${es.masteredCount} з ${es.totalTopics} тем (${es.pct}%)`);
+        rRect(M, y, CW, 76, 14, PAL.card, PAL.border, 1.5);
+        const barX = M + 24, barW = CW - 48;
+        ctx.fillStyle = PAL.text;
+        ctx.font = `700 16px ${FONT}`;
+        ctx.fillText(`Засвоєно тематик із каталогу: ${es.masteredCount} / ${es.totalTopics}`, barX, y + 29);
+        ctx.textAlign = 'right';
+        ctx.fillStyle = PAL[scoreTone(es.pct)].fg;
+        ctx.font = `800 17px ${FONT}`;
+        ctx.fillText(`${es.pct}%`, barX + barW, y + 29);
+        ctx.textAlign = 'left';
+        rRect(barX, y + 40, barW, 14, 7, PAL.light, null);
+        if (es.pct > 0) rRect(barX, y + 40, barW * (Math.min(100, es.pct) / 100), 14, 7, PAL[scoreTone(es.pct)].bar, null);
+        y += 96;
+      }
+
+      // ===== TOP COVERED TOPICS =====
+      if (!isSingle && sum.topTopics.length) {
+        const showTop = sum.topTopics.slice(0, 8);
+        ensureSpace(Math.min(340, 56 + showTop.length * 36));
+        drawSectionTitle('Найчастіші тематики зустрічей', `Унікальних тем: ${sum.topTopics.length}`);
+        rRect(M, y, CW, 18 + showTop.length * 34, 14, PAL.card, PAL.border, 1.5);
+        showTop.forEach((tp, idx) => {
+          const ty = y + 10 + idx * 34;
+          if (idx > 0) {
+            ctx.strokeStyle = PAL.border;
+            ctx.lineWidth = 1;
+            ctx.beginPath(); ctx.moveTo(M + 18, ty - 3); ctx.lineTo(W - M - 18, ty - 3); ctx.stroke();
+          }
+          ctx.fillStyle = PAL.text;
+          ctx.font = `600 15.5px ${FONT}`;
+          ctx.fillText(truncText(tp.title, CW - 270, `600 15.5px ${FONT}`), M + 20, ty + 19);
+
+          let rx = W - M - 18;
+          const cntTxt = `${tp.count}×`;
+          ctx.font = `700 14px ${FONT}`;
+          const cw = ctx.measureText(cntTxt).width + 20;
+          rx -= cw;
+          drawBadge(cntTxt, rx, ty + 1, PAL.blue, 13.5, 10, 24);
+
+          const catTxt = tp.category || 'Загальне';
+          ctx.font = `700 12.5px ${FONT}`;
+          const catw = ctx.measureText(catTxt).width + 18;
+          rx -= catw + 8;
+          drawBadge(catTxt, rx, ty + 2, PAL.purple, 12, 9, 22);
+        });
+        y += 38 + showTop.length * 34;
+      }
+
+      // ===== UPCOMING / PLANNED FOLLOW-UP MEETINGS =====
+      if (!isSingle && sum.planned.length) {
+        const showPl = sum.planned.slice(0, 10);
+        drawSectionTitle('Заплановані наступні зустрічі та кроки', `Усього: ${sum.planned.length}`);
+        showPl.forEach(pm => {
+          const pEmp = getEmployee(pm.employeeId)?.name || 'Співробітник';
+          const pStore = getStore(pm.storeId)?.name || '';
+          const pLines = wrapText(pm.nextPlan || 'Заплановано повторну зустріч', CW - 240, `500 14.5px ${FONT}`);
+          const bh = Math.max(54, 34 + pLines.length * 19);
+          ensureSpace(bh + 10);
+          rRect(M, y, CW, bh, 12, '#EFF6FF', PAL.blue.bd, 1.2);
+          ctx.fillStyle = PAL.blue.bar;
+          ctx.fillRect(M, y + 8, 5, bh - 16);
+
+          ctx.fillStyle = PAL.text;
+          ctx.font = `700 15.5px ${FONT}`;
+          const headTxt = scope === 'all' && pStore ? `${pEmp}  •  ${pStore}` : pEmp;
+          ctx.fillText(truncText(headTxt, CW - 220, `700 15.5px ${FONT}`), M + 18, y + 23);
+
+          const dLabel = pm.nextDate ? formatDate(pm.nextDate) : 'Без дати';
+          ctx.font = `700 13.5px ${FONT}`;
+          const dw = ctx.measureText(dLabel).width + 22;
+          drawBadge(dLabel, W - M - dw - 14, y + 10, pm.nextDate ? PAL.blue : PAL.gray, 13, 11, 24);
+
+          ctx.fillStyle = PAL.muted;
+          ctx.font = `500 14.5px ${FONT}`;
+          pLines.forEach((ln, li) => {
+            ctx.fillText(ln, M + 18, y + 44 + li * 19);
+          });
+          y += bh + 10;
+        });
+        y += 14;
+      }
+
+      // ===== DETAILED MEETING CARDS (WITH SAFE MULTI-PAGE CHECKLIST PAGINATION) =====
+      if (includeDetails) {
+        drawSectionTitle(isSingle ? 'Деталі зустрічі' : 'Детальний журнал зустрічей', `${meetings.length} шт.`);
+
+        meetings.forEach((m, idx) => {
+          const mStore = getStore(m.storeId);
+          const mEmp = getEmployee(m.employeeId);
+          const mPal = statusPal(m.result);
+          const topics = (m.topicIds || []).map(id => getTopic(id)).filter(Boolean);
+          const cl = Array.isArray(m.checklist) ? m.checklist : [];
+          const clDone = cl.filter(i => i.done).length;
+          const clPct = cl.length ? Math.round((clDone / cl.length) * 100) : null;
+          const mAud = aggregateConsultations(m.consultations);
+
+          // Pre-compute text blocks
+          const topicTxt = topics.length ? topics.map(t => t.title).join('  •  ') : '';
+          const topicLines = topicTxt ? wrapText(`Тематики: ${topicTxt}`, CW - 44, `600 14.5px ${FONT}`) : [];
+
+          const consultSummaryLines = [];
+          if (includeChecklists && mAud.count) {
+            const scList = (m.consultations || []).map((c, ci) => {
+              const ev = evaluateConsultation(c);
+              return `№${ci + 1} ${ev.scenario.short}: ${ev.zeroed ? '0%' : ev.pct + '%'}`;
+            }).join(', ');
+            consultSummaryLines.push(...wrapText(`Оцінки консультацій (${mAud.count}/${MAX_CONSULTATIONS}, сер. ${mAud.avgPct}%): ${scList}`, CW - 64, `600 14px ${FONT}`));
+            if (mAud.topFails.length) {
+              const failsTxt = mAud.topFails.slice(0, 5).map(f => `${f.title} (${f.count}/${mAud.count})`).join('; ');
+              consultSummaryLines.push(...wrapText(`Зони росту: ${failsTxt}`, CW - 64, `500 13.5px ${FONT}`));
+            }
+          }
+
+          const noteLines = (m.notes && String(m.notes).trim())
+            ? wrapText(String(m.notes).trim(), CW - 44, `500 14.5px ${FONT}`)
+            : [];
+
+          const nextLines = (m.nextDate || (m.nextPlan && String(m.nextPlan).trim()))
+            ? wrapText(`Наступна зустріч${m.nextDate ? ' (' + formatDate(m.nextDate) + ')' : ''}: ${m.nextPlan || 'Заплановано'}`, CW - 64, `600 14px ${FONT}`)
+            : [];
+
+          // Calculate header height (everything above checklist items)
+          let headH = 68; // top title + meta row
+          if (topicLines.length) headH += topicLines.length * 19 + 10;
+          const consultBoxH = consultSummaryLines.length ? (14 + consultSummaryLines.length * 19) : 0;
+          if (consultBoxH) headH += consultBoxH + 10;
+          const notesH = noteLines.length ? (24 + noteLines.length * 19) : 0;
+          const nextH = nextLines.length ? (14 + nextLines.length * 19 + 10) : 0;
+
+          // Estimate checklist lines height (1 or 2-line wrapped items)
+          const showCl = includeChecklists && cl.length > 0;
+          const clWrapped = showCl ? cl.map(it => ({
+            done: !!it.done,
+            lines: wrapText(it.text || '', CW - 86, `500 14px ${FONT}`)
+          })) : [];
+          const clTotalH = showCl
+            ? (26 + clWrapped.reduce((s, ci) => s + Math.max(22, ci.lines.length * 18 + 6), 0))
+            : 0;
+
+          const totalEstimatedH = headH + clTotalH + notesH + nextH + 18;
+          const fitsOneCard = totalEstimatedH <= (H - 180);
+
+          const drawCardTop = (cardH, contLabel = '') => {
+            rRect(M, y, CW, cardH, 14, PAL.card, PAL.border, 1.5);
+            ctx.fillStyle = mPal.bar;
+            ctx.fillRect(M, y + 12, 6, cardH - 24);
+
+            // Right-side badges (measure first)
+            let rx = W - M - 16;
+            const stTxt = statusShort(m.result);
+            ctx.font = `700 14.5px ${FONT}`;
+            const stw = ctx.measureText(stTxt).width + 24;
+            rx -= stw;
+            drawBadge(stTxt, rx, y + 12, mPal, 14, 12, 27);
+
+            const durTxt = formatDuration(m.duration);
+            ctx.font = `700 13.5px ${FONT}`;
+            const dw = ctx.measureText(durTxt).width + 22;
+            rx -= dw + 7;
+            drawBadge(durTxt, rx, y + 13, PAL.gray, 13, 11, 25);
+
+            if (mAud.count) {
+              const aTxt = `${mAud.avgPct}% (${mAud.count})`;
+              ctx.font = `700 13.5px ${FONT}`;
+              const aw = ctx.measureText(aTxt).width + 20;
+              rx -= aw + 7;
+              drawBadge(aTxt, rx, y + 13, PAL[scoreTone(mAud.avgPct)], 13, 10, 25);
+            }
+
+            const titleLeft = isSingle
+              ? `${mEmp ? mEmp.name : 'Співробітника видалено'}  •  ${formatDate(m.date)}${contLabel}`
+              : `#${idx + 1}  •  ${formatDate(m.date)}  •  ${mEmp ? mEmp.name : 'Співробітника видалено'}${contLabel}`;
+            ctx.fillStyle = PAL.text;
+            ctx.font = `700 17.5px ${FONT}`;
+            const maxTW = Math.max(220, rx - (M + 20) - 14);
+            ctx.fillText(truncText(titleLeft, maxTW, `700 17.5px ${FONT}`), M + 20, y + 32);
+
+            const subParts = [mStore ? mStore.name : 'Без магазину'];
+            if (mEmp?.role) subParts.push(mEmp.role);
+            if (cl.length) subParts.push(`Чек-лист: ${clDone}/${cl.length} (${clPct}%)`);
+            ctx.fillStyle = PAL.muted;
+            ctx.font = `500 14px ${FONT}`;
+            ctx.fillText(truncText(subParts.join('  •  '), CW - 44, `500 14px ${FONT}`), M + 20, y + 54);
+          };
+
+          if (fitsOneCard) {
+            ensureSpace(totalEstimatedH + 14);
+            drawCardTop(totalEstimatedH);
+            let cy = y + 70;
+
+            if (topicLines.length) {
+              ctx.fillStyle = PAL.text;
+              ctx.font = `600 14.5px ${FONT}`;
+              topicLines.forEach((ln, li) => { ctx.fillText(ln, M + 20, cy + 12 + li * 19); });
+              cy += topicLines.length * 19 + 10;
+            }
+
+            if (consultBoxH) {
+              rRect(M + 20, cy, CW - 40, consultBoxH, 9, PAL[scoreTone(mAud.avgPct)].bg, PAL[scoreTone(mAud.avgPct)].bd, 1);
+              ctx.fillStyle = PAL[scoreTone(mAud.avgPct)].fg;
+              ctx.font = `600 14px ${FONT}`;
+              consultSummaryLines.forEach((ln, li) => { ctx.fillText(ln, M + 32, cy + 19 + li * 19); });
+              cy += consultBoxH + 10;
+            }
+
+            if (showCl) {
+              ctx.fillStyle = PAL.muted;
+              ctx.font = `700 12.5px ${FONT}`;
+              ctx.fillText(`ЧЕК-ЛИСТ ЗУСТРІЧІ (${clDone}/${cl.length})`, M + 20, cy + 13);
+              cy += 22;
+              clWrapped.forEach(item => {
+                // Checkbox square
+                rRect(M + 22, cy + 1, 15, 15, 4, item.done ? PAL.green.bar : PAL.card, item.done ? PAL.green.bar : '#94A3B8', 1.2);
+                if (item.done) {
+                  ctx.strokeStyle = '#FFFFFF';
+                  ctx.lineWidth = 2;
+                  ctx.beginPath();
+                  ctx.moveTo(M + 25.5, cy + 8.5);
+                  ctx.lineTo(M + 28.5, cy + 11.5);
+                  ctx.lineTo(M + 34, cy + 5);
+                  ctx.stroke();
+                }
+                ctx.fillStyle = item.done ? PAL.muted : PAL.text;
+                ctx.font = `500 14px ${FONT}`;
+                item.lines.forEach((ln, li) => { ctx.fillText(ln, M + 46, cy + 13 + li * 18); });
+                cy += Math.max(22, item.lines.length * 18 + 6);
+              });
+              cy += 4;
+            }
+
+            if (noteLines.length) {
+              ctx.fillStyle = PAL.muted;
+              ctx.font = `700 12.5px ${FONT}`;
+              ctx.fillText('ПІДСУМКИ ТА НОТАТКИ', M + 20, cy + 14);
+              cy += 22;
+              ctx.fillStyle = PAL.text;
+              ctx.font = `500 14.5px ${FONT}`;
+              noteLines.forEach((ln, li) => { ctx.fillText(ln, M + 20, cy + 12 + li * 19); });
+              cy += noteLines.length * 19 + 8;
+            }
+
+            if (nextLines.length) {
+              const nh = 12 + nextLines.length * 19;
+              rRect(M + 20, cy, CW - 40, nh, 8, '#EFF6FF', PAL.blue.bd, 1);
+              ctx.fillStyle = PAL.blue.fg;
+              ctx.font = `600 14px ${FONT}`;
+              nextLines.forEach((ln, li) => { ctx.fillText(ln, M + 32, cy + 18 + li * 19); });
+            }
+
+            y += totalEstimatedH + 14;
+          } else {
+            // Very long meeting card (e.g. many checklist items) — paginate gracefully without clipping!
+            ensureSpace(headH + 60);
+            const topBlockH = headH + 6;
+            drawCardTop(topBlockH);
+            let cy = y + 70;
+            if (topicLines.length) {
+              ctx.fillStyle = PAL.text;
+              ctx.font = `600 14.5px ${FONT}`;
+              topicLines.forEach((ln, li) => { ctx.fillText(ln, M + 20, cy + 12 + li * 19); });
+              cy += topicLines.length * 19 + 10;
+            }
+            if (consultBoxH) {
+              rRect(M + 20, cy, CW - 40, consultBoxH, 9, PAL[scoreTone(mAud.avgPct)].bg, PAL[scoreTone(mAud.avgPct)].bd, 1);
+              ctx.fillStyle = PAL[scoreTone(mAud.avgPct)].fg;
+              ctx.font = `600 14px ${FONT}`;
+              consultSummaryLines.forEach((ln, li) => { ctx.fillText(ln, M + 32, cy + 19 + li * 19); });
+            }
+            y += topBlockH + 8;
+
+            if (showCl) {
+              ensureSpace(44);
+              ctx.fillStyle = PAL.muted;
+              ctx.font = `700 12.5px ${FONT}`;
+              ctx.fillText(`ЧЕК-ЛИСТ ЗУСТРІЧІ (${clDone}/${cl.length})`, M + 16, y + 16);
+              y += 26;
+              clWrapped.forEach(item => {
+                const ih = Math.max(24, item.lines.length * 18 + 8);
+                if (y + ih > H - 80) {
+                  startPage(false);
+                  ctx.fillStyle = PAL.muted;
+                  ctx.font = `700 12.5px ${FONT}`;
+                  ctx.fillText(`ЧЕК-ЛИСТ (продовження) — ${mEmp ? mEmp.name : 'Зустріч'} • ${formatDate(m.date)}`, M + 16, y + 16);
+                  y += 26;
+                }
+                rRect(M + 10, y, CW - 20, ih, 6, PAL.card, PAL.border, 0.8);
+                rRect(M + 20, y + 5, 14, 14, 4, item.done ? PAL.green.bar : PAL.card, item.done ? PAL.green.bar : '#94A3B8', 1.2);
+                if (item.done) {
+                  ctx.strokeStyle = '#FFFFFF';
+                  ctx.lineWidth = 2;
+                  ctx.beginPath();
+                  ctx.moveTo(M + 23.2, y + 12);
+                  ctx.lineTo(M + 26, y + 14.8);
+                  ctx.lineTo(M + 31, y + 8.5);
+                  ctx.stroke();
+                }
+                ctx.fillStyle = item.done ? PAL.muted : PAL.text;
+                ctx.font = `500 14px ${FONT}`;
+                item.lines.forEach((ln, li) => { ctx.fillText(ln, M + 44, y + 16 + li * 18); });
+                y += ih + 4;
+              });
+              y += 8;
+            }
+
+            if (noteLines.length) {
+              const nh = 30 + noteLines.length * 19;
+              ensureSpace(nh);
+              rRect(M, y, CW, nh, 10, PAL.card, PAL.border, 1.2);
+              ctx.fillStyle = PAL.muted;
+              ctx.font = `700 12.5px ${FONT}`;
+              ctx.fillText('ПІДСУМКИ ТА НОТАТКИ', M + 20, y + 20);
+              ctx.fillStyle = PAL.text;
+              ctx.font = `500 14.5px ${FONT}`;
+              noteLines.forEach((ln, li) => { ctx.fillText(ln, M + 20, y + 40 + li * 19); });
+              y += nh + 8;
+            }
+
+            if (nextLines.length) {
+              const xh = 16 + nextLines.length * 19;
+              ensureSpace(xh);
+              rRect(M, y, CW, xh, 10, '#EFF6FF', PAL.blue.bd, 1.2);
+              ctx.fillStyle = PAL.blue.fg;
+              ctx.font = `600 14px ${FONT}`;
+              nextLines.forEach((ln, li) => { ctx.fillText(ln, M + 20, y + 21 + li * 19); });
+              y += xh + 10;
+            }
+            y += 10;
+          }
+        });
+      }
+
+      // Stamp footers on all pages
+      const totalPages = pages.length;
+      pages.forEach((pgCanvas, i) => {
+        const pctx = pgCanvas.getContext('2d');
+        pctx.strokeStyle = PAL.border;
+        pctx.lineWidth = 1;
+        pctx.beginPath(); pctx.moveTo(M, H - 56); pctx.lineTo(W - M, H - 56); pctx.stroke();
+        pctx.fillStyle = PAL.muted;
+        pctx.font = `500 15.5px ${FONT}`;
+        pctx.fillText(`План навчання — Візуальний звіт зустрічей • Сформовано ${formatDate(todayStr())}`, M, H - 30);
+        pctx.textAlign = 'right';
+        pctx.fillText(`Сторінка ${i + 1} з ${totalPages}`, W - M, H - 30);
+        pctx.textAlign = 'left';
+      });
+
+      const jpegPages = pages.map(c => ({
+        bytes: dataUrlToBytes(c.toDataURL('image/jpeg', 0.90)),
+        widthPx: c.width,
+        heightPx: c.height
+      }));
+
+      const pdfBlob = buildPdfFromJpegs(jpegPages);
+      const res = await shareOrDownloadBlob(fileName, pdfBlob, 'application/pdf');
+      if (res !== 'cancelled') {
+        if (closeOnSuccess) closeModal();
+        showToast(res === 'shared' ? 'PDF-звіт зустрічей готовий до відправки' : 'PDF-звіт зустрічей збережено');
+      }
+    } catch (err) {
+      console.error(err);
+      showToast('Помилка створення PDF: ' + (err?.message || ''));
+    }
+  }
 
   // ================= EXPORT / IMPORT =================
   function triggerDownload(filename, content, mime) {
