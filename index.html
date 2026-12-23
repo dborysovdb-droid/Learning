@@ -1889,6 +1889,78 @@
       margin-top: 6px;
     }
 
+
+    /* ================= V12 MEETING TOPIC/CHECKLIST STATUS BADGES & NEXT TOPICS ================= */
+    .topic-status-summary {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      font-size: 11.5px;
+      color: var(--text-secondary);
+      margin-bottom: 8px;
+    }
+    .topic-status-summary strong {
+      color: var(--text);
+    }
+
+    .topic-select-item {
+      align-items: flex-start;
+    }
+    .topic-select-item input {
+      margin-top: 2px;
+    }
+    .topic-status-badge {
+      font-size: 10.5px;
+      padding: 2px 7px;
+      flex-shrink: 0;
+      margin-top: 1px;
+    }
+
+    .check-content {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      cursor: pointer;
+    }
+    .check-meta-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 5px;
+      font-size: 11px;
+      color: var(--text-tertiary);
+    }
+    .check-meta-row .badge {
+      font-size: 10px;
+      padding: 1.5px 6px;
+    }
+    .check-row.done .check-meta-row {
+      text-decoration: none;
+    }
+
+    .next-topic-list {
+      max-height: 215px;
+      margin-bottom: 12px;
+    }
+    .next-topics-done-banner {
+      background: var(--green-soft);
+      color: var(--green);
+      border: 0.5px solid rgba(52, 199, 89, 0.35);
+      border-radius: 10px;
+      padding: 9px 11px;
+      font-size: 12.5px;
+      font-weight: 600;
+      margin-bottom: 12px;
+    }
+    .selected-topic-chip.chip-warn {
+      background: var(--green-soft);
+      border-color: var(--green);
+      color: var(--green);
+    }
+
 </style>
 </head>
 <body>
@@ -4534,7 +4606,8 @@
       const parsed = JSON.parse(raw);
       const meetings = Array.isArray(parsed.meetings) ? parsed.meetings.map(m => ({
         ...m,
-        consultations: Array.isArray(m.consultations) ? m.consultations : []
+        consultations: Array.isArray(m.consultations) ? m.consultations : [],
+        nextTopicIds: Array.isArray(m.nextTopicIds) ? m.nextTopicIds : []
       })) : [];
       const standaloneAudits = Array.isArray(parsed.standaloneAudits) ? parsed.standaloneAudits : [];
       const nonTargetTemplate = (Array.isArray(parsed.nonTargetTemplate) && parsed.nonTargetTemplate.length > 0)
@@ -4635,6 +4708,7 @@
     theme: localStorage.getItem(THEME_KEY) || 'auto',
     draftMeeting: null,
     draftMeetingCategoryFilter: 'all',
+    draftNextTopicCategoryFilter: 'all',
     draftTopic: null,
     draftConsult: null,
     draftNonTargetItem: null,
@@ -4780,13 +4854,99 @@
     return set;
   }
 
-  function getEmployeeTopicStatus(employeeId, topicId) {
+  const TOPIC_STATUS_BADGE = {
+    mastered: { label: 'Засвоєно', badgeClass: 'badge-green' },
+    practice: { label: 'Практика', badgeClass: 'badge-orange' },
+    in_progress: { label: 'В процесі', badgeClass: 'badge-blue' },
+    none: { label: 'Не пройдено', badgeClass: 'badge-gray' }
+  };
+
+  function formatShortDate(iso) {
+    if (!iso) return '';
+    const p = String(iso).split('-');
+    return p.length === 3 ? `${p[2]}.${p[1]}` : String(iso);
+  }
+
+  function getEmployeeTopicStatus(employeeId, topicId, excludeMeetingId = null) {
+    if (!employeeId) return 'none';
     const rel = state.data.meetings
-      .filter(m => m.employeeId === employeeId && (m.topicIds || []).includes(topicId))
-      .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+      .filter(m => m.employeeId === employeeId && (!excludeMeetingId || m.id !== excludeMeetingId) && (m.topicIds || []).includes(topicId))
+      .sort((a, b) => (b.date || '').localeCompare(a.date || '') || String(b.id || '').localeCompare(String(a.id || '')));
     if (!rel.length) return 'none';
     if (rel.some(m => m.result === 'mastered')) return 'mastered';
     return rel[0].result || 'in_progress';
+  }
+
+  function getEmployeeTopicHistoryMeta(employeeId, topicId, excludeMeetingId = null) {
+    if (!employeeId) return { status: 'none', lastDate: null, count: 0 };
+    const rel = state.data.meetings
+      .filter(m => m.employeeId === employeeId && (!excludeMeetingId || m.id !== excludeMeetingId) && (m.topicIds || []).includes(topicId))
+      .sort((a, b) => (b.date || '').localeCompare(a.date || '') || String(b.id || '').localeCompare(String(a.id || '')));
+    if (!rel.length) return { status: 'none', lastDate: null, count: 0 };
+    const status = rel.some(m => m.result === 'mastered')
+      ? 'mastered'
+      : (rel[0].result || 'in_progress');
+    return { status, lastDate: rel[0].date || null, count: rel.length };
+  }
+
+  function getEmployeeChecklistStatusMap(employeeId, excludeMeetingId = null) {
+    const map = new Map();
+    if (!employeeId) return map;
+    const rel = state.data.meetings
+      .filter(m => m.employeeId === employeeId && (!excludeMeetingId || m.id !== excludeMeetingId))
+      .sort((a, b) => (b.date || '').localeCompare(a.date || '') || String(b.id || '').localeCompare(String(a.id || '')));
+
+    rel.forEach(m => {
+      const mRes = m.result || 'in_progress';
+      const cl = Array.isArray(m.checklist) ? m.checklist : [];
+      const seenInMeeting = new Set();
+      cl.forEach(item => {
+        const norm = String(item.text || '').trim().toLowerCase();
+        if (!norm || seenInMeeting.has(norm)) return;
+        seenInMeeting.add(norm);
+        if (!map.has(norm)) {
+          map.set(norm, {
+            doneMastered: false,
+            donePractice: false,
+            doneInProgress: false,
+            anyDone: false,
+            latestResult: mRes,
+            lastDate: m.date || '',
+            count: 0,
+            status: 'none'
+          });
+        }
+        const entry = map.get(norm);
+        entry.count += 1;
+        if (item.done) {
+          entry.anyDone = true;
+          if (mRes === 'mastered') entry.doneMastered = true;
+          else if (mRes === 'practice') entry.donePractice = true;
+          else entry.doneInProgress = true;
+        }
+      });
+    });
+
+    map.forEach(entry => {
+      if (entry.doneMastered) entry.status = 'mastered';
+      else if (entry.donePractice) entry.status = 'practice';
+      else if (entry.doneInProgress) entry.status = 'in_progress';
+      else if (entry.latestResult === 'practice' || entry.latestResult === 'mastered') entry.status = 'practice';
+      else entry.status = 'in_progress';
+    });
+
+    return map;
+  }
+
+  function formatNextPlanFullText(m) {
+    const nextTitles = (Array.isArray(m?.nextTopicIds) ? m.nextTopicIds : [])
+      .map(id => getTopic(id)?.title || '')
+      .filter(Boolean);
+    const manual = String(m?.nextPlan || '').trim();
+    const parts = [];
+    if (nextTitles.length) parts.push(`Теми: ${nextTitles.join(', ')}`);
+    if (manual) parts.push(manual);
+    return parts.join(' — ');
   }
 
   function getEmployeeConsultations(employeeId) {
@@ -5425,7 +5585,8 @@
         const emp = getEmployee(m.employeeId)?.name || '';
         const store = getStore(m.storeId)?.name || '';
         const topicsText = (m.topicIds || []).map(id => getTopic(id)?.title || '').join(' ');
-        const hay = `${emp} ${store} ${topicsText} ${m.notes || ''} ${m.nextPlan || ''}`.toLowerCase();
+        const nextTopicsText = (m.nextTopicIds || []).map(id => getTopic(id)?.title || '').join(' ');
+        const hay = `${emp} ${store} ${topicsText} ${nextTopicsText} ${m.notes || ''} ${m.nextPlan || ''}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -5470,12 +5631,16 @@
             </div>
           ` : ''}
 
-          ${(m.nextPlan || m.nextDate) ? `
-            <div class="next-preview">
-              <span style="color:var(--primary);margin-top:1px;">${ICONS.arrowRight}</span>
-              <div><strong>Наступна${m.nextDate ? ' (' + formatDate(m.nextDate) + ')' : ''}:</strong> ${esc(m.nextPlan || 'Заплановано зустріч')}</div>
-            </div>
-          ` : ''}
+          ${(() => {
+            const npTxt = formatNextPlanFullText(m);
+            if (!npTxt && !m.nextDate) return '';
+            return `
+              <div class="next-preview">
+                <span style="color:var(--primary);margin-top:1px;">${ICONS.arrowRight}</span>
+                <div><strong>Наступна${m.nextDate ? ' (' + formatDate(m.nextDate) + ')' : ''}:</strong> ${esc(npTxt || 'Заплановано зустріч')}</div>
+              </div>
+            `;
+          })()}
         </div>
       `;
     }).join('') : `
@@ -5852,6 +6017,7 @@
       notes: '',
       nextDate: '',
       nextPlan: '',
+      nextTopicIds: [],
       checklist: [],
       consultations: []
     };
@@ -6737,6 +6903,7 @@
     document.body.style.overflow = '';
     state.draftMeeting = null;
     state.draftMeetingCategoryFilter = 'all';
+    state.draftNextTopicCategoryFilter = 'all';
     state.draftTopic = null;
     state.draftConsult = null;
     state.pendingExcel = null;
@@ -6900,7 +7067,16 @@
       <div class="detail-block">
         <div class="detail-label">План на наступну зустріч</div>
         ${m.nextDate ? `<div style="margin-bottom:6px;"><span class="badge badge-blue">${ICONS.calendar} ${formatDate(m.nextDate)}</span></div>` : ''}
-        <p class="detail-text">${esc(m.nextPlan || 'Не вказано')}</p>
+        ${(() => {
+          const nTopics = (Array.isArray(m.nextTopicIds) ? m.nextTopicIds : []).map(id => getTopic(id)).filter(Boolean);
+          const nChips = nTopics.length
+            ? `<div class="topic-chips" style="margin-top:0;margin-bottom:${m.nextPlan ? '8px' : '0'};">${nTopics.map(t => `<span class="chip" style="cursor:pointer;" onclick="openTopicDetail('${esc(t.id)}', '${esc(m.id)}')">${esc(t.title)}${t.coaching ? ' ▸' : ''}</span>`).join('')}</div>`
+            : '';
+          const nText = m.nextPlan
+            ? `<p class="detail-text">${esc(m.nextPlan)}</p>`
+            : (!nTopics.length ? `<p class="detail-text">Не вказано</p>` : '');
+          return nChips + nText;
+        })()}
       </div>
 
       <button class="btn btn-soft btn-block" type="button" style="margin-bottom:8px;" onclick="exportSingleMeetingPDF('${esc(m.id)}')">
@@ -7900,22 +8076,47 @@
       .filter(i => !i.done)
       .map(i => ({ id: uid('mc'), text: i.text, done: false }));
 
+    const plannedIds = (Array.isArray(prev.nextTopicIds) ? prev.nextTopicIds : [])
+      .filter(id => getTopic(id));
+    const initialTopicIds = plannedIds.length
+      ? [...new Set(plannedIds)]
+      : (prev.result === 'mastered' ? [] : [...(prev.topicIds || [])]);
+
+    const checklist = [...undone];
+    const existingTexts = new Set(checklist.map(c => c.text.trim().toLowerCase()));
+    if (plannedIds.length) {
+      plannedIds.forEach(tid => {
+        const tp = getTopic(tid);
+        if (tp && Array.isArray(tp.checklist)) {
+          tp.checklist.forEach(item => {
+            const clean = String(item.text || '').trim();
+            if (clean && !existingTexts.has(clean.toLowerCase())) {
+              checklist.push({ id: uid('mc'), text: clean, done: false });
+              existingTexts.add(clean.toLowerCase());
+            }
+          });
+        }
+      });
+    }
+
     state.draftMeeting = {
       id: null,
       storeId: prev.storeId || '',
       employeeId: prev.employeeId || '',
       date: prev.nextDate || todayStr(),
       duration: prev.duration || 30,
-      topicIds: prev.result === 'mastered' ? [] : [...(prev.topicIds || [])],
+      topicIds: initialTopicIds,
       result: 'in_progress',
       notes: prev.nextPlan ? `Продовження плану: ${prev.nextPlan}` : '',
       nextDate: '',
       nextPlan: '',
-      checklist: undone,
+      nextTopicIds: [],
+      checklist,
       consultations: [],
       carriedOverCount: undone.length
     };
     state.draftMeetingCategoryFilter = 'all';
+    state.draftNextTopicCategoryFilter = 'all';
     renderMeetingFormModal();
   };
 
@@ -7925,6 +8126,7 @@
       if (!m) return;
       state.draftMeeting = JSON.parse(JSON.stringify(m));
       if (!Array.isArray(state.draftMeeting.consultations)) state.draftMeeting.consultations = [];
+      if (!Array.isArray(state.draftMeeting.nextTopicIds)) state.draftMeeting.nextTopicIds = [];
       state.draftMeeting.carriedOverCount = 0;
     } else {
       let defaultStoreId = prefillStoreId || (state.selectedStoreId !== 'all' ? state.selectedStoreId : (state.data.stores[0]?.id || ''));
@@ -7945,12 +8147,14 @@
         notes: '',
         nextDate: '',
         nextPlan: '',
+        nextTopicIds: [],
         checklist: [],
         consultations: [],
         carriedOverCount: 0
       };
     }
     state.draftMeetingCategoryFilter = 'all';
+    state.draftNextTopicCategoryFilter = 'all';
     renderMeetingFormModal();
   };
 
@@ -7972,19 +8176,49 @@
     state.draftMeeting.storeId = newStoreId;
     const emps = state.data.employees.filter(e => e.storeId === newStoreId);
     state.draftMeeting.employeeId = emps[0]?.id || '';
-    renderMeetingFormModal();
+    renderMeetingFormModal(true);
+  };
+
+  window.onMeetingEmployeeChange = function(newEmpId) {
+    syncDraftFieldsFromDOM();
+    state.draftMeeting.employeeId = newEmpId;
+    renderMeetingFormModal(true);
   };
 
   window.setDraftDuration = function(mins) {
     syncDraftFieldsFromDOM();
     state.draftMeeting.duration = mins;
-    renderMeetingFormModal();
+    renderMeetingFormModal(true);
   };
 
   window.setDraftResult = function(res) {
     syncDraftFieldsFromDOM();
     state.draftMeeting.result = res;
-    renderMeetingFormModal();
+    renderMeetingFormModal(true);
+  };
+
+  window.setDraftNextTopicCategory = function(catKey) {
+    syncDraftFieldsFromDOM();
+    state.draftNextTopicCategoryFilter = catKey || 'all';
+    renderMeetingFormModal(true);
+  };
+
+  window.toggleDraftNextTopic = function(topicId) {
+    syncDraftFieldsFromDOM();
+    const d = state.draftMeeting;
+    if (!Array.isArray(d.nextTopicIds)) d.nextTopicIds = [];
+    const idx = d.nextTopicIds.indexOf(topicId);
+    if (idx >= 0) d.nextTopicIds.splice(idx, 1);
+    else d.nextTopicIds.push(topicId);
+    renderMeetingFormModal(true);
+  };
+
+  window.clearDraftNextTopics = function() {
+    syncDraftFieldsFromDOM();
+    if (!state.draftMeeting) return;
+    state.draftMeeting.nextTopicIds = [];
+    state.draftNextTopicCategoryFilter = 'all';
+    renderMeetingFormModal(true);
   };
 
   window.setDraftMeetingCategory = function(catKey) {
@@ -8023,13 +8257,13 @@
     syncDraftFieldsFromDOM();
     const item = state.draftMeeting.checklist.find(c => c.id === itemId);
     if (item) item.done = !item.done;
-    renderMeetingFormModal();
+    renderMeetingFormModal(true);
   };
 
   window.removeDraftCheck = function(itemId) {
     syncDraftFieldsFromDOM();
     state.draftMeeting.checklist = state.draftMeeting.checklist.filter(c => c.id !== itemId);
-    renderMeetingFormModal();
+    renderMeetingFormModal(true);
   };
 
   window.addDraftCheckItem = function() {
@@ -8038,7 +8272,7 @@
     const text = (inp?.value || '').trim();
     if (!text) return;
     state.draftMeeting.checklist.push({ id: uid('mc'), text, done: false });
-    renderMeetingFormModal();
+    renderMeetingFormModal(true);
     setTimeout(() => document.getElementById('mf_newCheck')?.focus(), 30);
   };
 
@@ -8046,7 +8280,7 @@
     syncDraftFieldsFromDOM();
     state.draftMeeting.checklist = [];
     state.draftMeeting.carriedOverCount = 0;
-    renderMeetingFormModal();
+    renderMeetingFormModal(true);
   };
 
   function renderMeetingFormModal(preserveScroll = false) {
@@ -8066,10 +8300,36 @@
       ? emps.map(e => `<option value="${esc(e.id)}" ${d.employeeId === e.id ? 'selected' : ''}>${esc(e.name)}${e.role ? ' — ' + esc(e.role) : ''}</option>`).join('')
       : `<option value="">У цьому магазині немає співробітників</option>`;
 
+    if (!Array.isArray(d.nextTopicIds)) d.nextTopicIds = [];
+    const currentEmp = d.employeeId ? getEmployee(d.employeeId) : null;
+    const excludeMid = d.id || null;
+    const clHistoryMap = getEmployeeChecklistStatusMap(d.employeeId, excludeMid);
+
     const allTopics = state.data.topics;
+    const topicMetaMap = new Map();
+    const stCounts = { mastered: 0, practice: 0, in_progress: 0, none: 0 };
+    allTopics.forEach(t => {
+      const hm = getEmployeeTopicHistoryMeta(d.employeeId, t.id, excludeMid);
+      const tCl = Array.isArray(t.checklist) ? t.checklist : [];
+      let clPriorDone = 0;
+      let clPriorAny = 0;
+      if (d.employeeId && tCl.length) {
+        tCl.forEach(item => {
+          const norm = String(item.text || '').trim().toLowerCase();
+          const info = clHistoryMap.get(norm);
+          if (info) {
+            clPriorAny++;
+            if (info.anyDone) clPriorDone++;
+          }
+        });
+      }
+      topicMetaMap.set(t.id, { ...hm, clPriorDone, clPriorAny });
+      stCounts[hm.status] = (stCounts[hm.status] || 0) + 1;
+    });
+
     const catGroups = getTopicCategoryGroups(allTopics);
     let activeCat = state.draftMeetingCategoryFilter || 'all';
-    if (activeCat !== 'all' && activeCat !== '__selected__' && !catGroups.some(g => g.key === activeCat)) {
+    if (activeCat !== 'all' && activeCat !== '__selected__' && activeCat !== '__unstarted__' && !catGroups.some(g => g.key === activeCat)) {
       activeCat = 'all';
       state.draftMeetingCategoryFilter = 'all';
     }
@@ -8077,23 +8337,49 @@
       activeCat = 'all';
       state.draftMeetingCategoryFilter = 'all';
     }
+    if (activeCat === '__unstarted__' && (!d.employeeId || stCounts.none === 0)) {
+      activeCat = 'all';
+      state.draftMeetingCategoryFilter = 'all';
+    }
 
     const renderTopicCheckItem = (t) => {
       const sel = d.topicIds.includes(t.id);
+      const hm = topicMetaMap.get(t.id) || { status: 'none', lastDate: null, count: 0, clPriorDone: 0, clPriorAny: 0 };
+      const stMeta = TOPIC_STATUS_BADGE[hm.status] || TOPIC_STATUS_BADGE.none;
+      const clLen = (t.checklist || []).length;
+      const clStr = hm.clPriorDone > 0
+        ? `Чек-лист: ${hm.clPriorDone}/${clLen} вик.`
+        : `Чек-лист: ${clLen}`;
+      const subParts = [esc(t.category || 'Загальне'), formatDuration(t.duration), clStr];
+      if (t.coaching) subParts.push('Гід тренера');
+      if (hm.lastDate) subParts.push(`ост. ${formatShortDate(hm.lastDate)}`);
+
       return `
         <label class="topic-select-item ${sel ? 'selected' : ''}">
           <input type="checkbox" ${sel ? 'checked' : ''} onchange="toggleDraftTopic('${esc(t.id)}')" />
           <div style="flex:1;min-width:0;">
-            <div style="font-weight:600;">${esc(t.title)}</div>
-            <div style="font-size:12px;color:var(--text-secondary);">${esc(t.category || 'Загальне')} • ${formatDuration(t.duration)} • Чек-лист: ${(t.checklist || []).length}${t.coaching ? ' • Гід тренера' : ''}</div>
+            <div style="font-weight:600;word-break:break-word;">${esc(t.title)}</div>
+            <div style="font-size:12px;color:var(--text-secondary);">${subParts.join(' • ')}</div>
           </div>
+          ${d.employeeId ? `<span class="badge ${stMeta.badgeClass} topic-status-badge">${stMeta.label}</span>` : ''}
         </label>
       `;
     };
 
+    const topicStatusSummaryHtml = (d.employeeId && allTopics.length) ? `
+      <div class="topic-status-summary">
+        <span>Статуси${currentEmp ? ` (${esc(currentEmp.name)})` : ''}:</span>
+        <span class="badge badge-green" style="font-size:10.5px;padding:2px 7px;">Засвоєно: ${stCounts.mastered}</span>
+        <span class="badge badge-orange" style="font-size:10.5px;padding:2px 7px;">Практика: ${stCounts.practice}</span>
+        <span class="badge badge-blue" style="font-size:10.5px;padding:2px 7px;">В процесі: ${stCounts.in_progress}</span>
+        <span class="badge badge-gray" style="font-size:10.5px;padding:2px 7px;">Не пройдено: ${stCounts.none}</span>
+      </div>
+    ` : '';
+
     const topicCatPillsHtml = allTopics.length ? `
       <div class="pills-scroll" style="margin-bottom:8px;">
         <button type="button" class="pill ${activeCat === 'all' ? 'active' : ''}" onclick="setDraftMeetingCategory('all')">Усі (${allTopics.length})</button>
+        ${(d.employeeId && stCounts.none > 0) ? `<button type="button" class="pill ${activeCat === '__unstarted__' ? 'active' : ''}" onclick="setDraftMeetingCategory('__unstarted__')">Не пройдені (${stCounts.none})</button>` : ''}
         ${d.topicIds.length ? `<button type="button" class="pill ${activeCat === '__selected__' ? 'active' : ''}" onclick="setDraftMeetingCategory('__selected__')">Обрані (${d.topicIds.length})</button>` : ''}
         ${catGroups.map(g => `
           <button type="button" class="pill ${activeCat === g.key ? 'active' : ''}" onclick="setDraftMeetingCategory('${esc(g.key)}')">${esc(g.label)} (${g.count})</button>
@@ -8104,6 +8390,7 @@
     const visibleTopics = allTopics.filter(t => {
       if (activeCat === 'all') return true;
       if (activeCat === '__selected__') return d.topicIds.includes(t.id);
+      if (activeCat === '__unstarted__') return (topicMetaMap.get(t.id)?.status || 'none') === 'none';
       return topicCategoryKey(t) === activeCat;
     });
 
@@ -8141,13 +8428,141 @@
       topicsHtml = visibleTopics.map(renderTopicCheckItem).join('');
     }
 
-    const clHtml = d.checklist.length ? d.checklist.map(c => `
-      <div class="check-row ${c.done ? 'done' : ''}">
-        <span class="check-box ${c.done ? 'checked' : ''}" onclick="toggleDraftCheck('${esc(c.id)}')">${c.done ? ICONS.check : ''}</span>
-        <span class="check-text" onclick="toggleDraftCheck('${esc(c.id)}')">${esc(c.text)}</span>
-        <button type="button" class="icon-btn danger" onclick="removeDraftCheck('${esc(c.id)}')" aria-label="Видалити пункт">${ICONS.trash}</button>
+    let clWithHistoryCount = 0;
+    const clHtml = d.checklist.length ? d.checklist.map(c => {
+      const norm = String(c.text || '').trim().toLowerCase();
+      const hist = d.employeeId ? clHistoryMap.get(norm) : null;
+      if (hist) clWithHistoryCount++;
+      const hMeta = hist ? (TOPIC_STATUS_BADGE[hist.status] || TOPIC_STATUS_BADGE.none) : null;
+      const metaHtml = hist ? `
+        <div class="check-meta-row">
+          <span class="badge ${hMeta.badgeClass}">${hMeta.label}</span>
+          <span>${hist.lastDate ? `ост. ${formatShortDate(hist.lastDate)}` : ''}${hist.count > 1 ? ` (${hist.count}×)` : ''}${!hist.anyDone ? ' • не відміч.' : ''}</span>
+        </div>
+      ` : '';
+      return `
+        <div class="check-row ${c.done ? 'done' : ''}">
+          <span class="check-box ${c.done ? 'checked' : ''}" onclick="toggleDraftCheck('${esc(c.id)}')">${c.done ? ICONS.check : ''}</span>
+          <div class="check-content" onclick="toggleDraftCheck('${esc(c.id)}')">
+            <span class="check-text">${esc(c.text)}</span>
+            ${metaHtml}
+          </div>
+          <button type="button" class="icon-btn danger" onclick="removeDraftCheck('${esc(c.id)}')" aria-label="Видалити пункт">${ICONS.trash}</button>
+        </div>
+      `;
+    }).join('') : `<div style="font-size:13px;color:var(--text-secondary);">Оберіть тематики вище — їхні чек-листи підтягнуться автоматично, або додайте пункт вручну.</div>`;
+
+    // Remaining topics picker for "Наступна зустріч"
+    const effectiveStatusMap = new Map();
+    allTopics.forEach(t => {
+      const prior = topicMetaMap.get(t.id)?.status || 'none';
+      if (d.topicIds.includes(t.id) && d.result === 'mastered') {
+        effectiveStatusMap.set(t.id, 'mastered');
+      } else if (d.topicIds.includes(t.id)) {
+        effectiveStatusMap.set(t.id, prior === 'mastered' ? 'mastered' : (d.result || 'in_progress'));
+      } else {
+        effectiveStatusMap.set(t.id, prior);
+      }
+    });
+
+    const remainingTopics = allTopics.filter(t => effectiveStatusMap.get(t.id) !== 'mastered');
+    const remCatGroups = getTopicCategoryGroups(remainingTopics);
+    const remUnstartedCount = remainingTopics.filter(t => effectiveStatusMap.get(t.id) === 'none').length;
+
+    let activeNextCat = state.draftNextTopicCategoryFilter || 'all';
+    if (activeNextCat !== 'all' && activeNextCat !== '__selected__' && activeNextCat !== '__unstarted__' && !remCatGroups.some(g => g.key === activeNextCat)) {
+      activeNextCat = 'all';
+      state.draftNextTopicCategoryFilter = 'all';
+    }
+    if (activeNextCat === '__selected__' && !d.nextTopicIds.length) {
+      activeNextCat = 'all';
+      state.draftNextTopicCategoryFilter = 'all';
+    }
+    if (activeNextCat === '__unstarted__' && remUnstartedCount === 0) {
+      activeNextCat = 'all';
+      state.draftNextTopicCategoryFilter = 'all';
+    }
+
+    const nextSelectedChipsHtml = d.nextTopicIds.length ? `
+      <div class="selected-topic-chips" style="margin-bottom:8px;">
+        ${d.nextTopicIds.map(id => {
+          const tp = getTopic(id);
+          if (!tp) return '';
+          const isNowMastered = effectiveStatusMap.get(id) === 'mastered';
+          return `
+            <button type="button" class="selected-topic-chip ${isNowMastered ? 'chip-warn' : ''}" onclick="toggleDraftNextTopic('${esc(id)}')" title="Прибрати з плану наступної зустрічі">
+              <span>${esc(tp.title)}${isNowMastered ? ' (засвоєно)' : ''}</span>
+              <strong style="font-size:14px;line-height:1;">×</strong>
+            </button>
+          `;
+        }).join('')}
       </div>
-    `).join('') : `<div style="font-size:13px;color:var(--text-secondary);">Оберіть тематики вище — їхні чек-листи підтягнуться автоматично, або додайте пункт вручну.</div>`;
+    ` : '';
+
+    const visibleNextTopics = (activeNextCat === '__selected__'
+      ? d.nextTopicIds.map(id => getTopic(id)).filter(Boolean)
+      : remainingTopics.filter(t => {
+          if (activeNextCat === 'all') return true;
+          if (activeNextCat === '__unstarted__') return effectiveStatusMap.get(t.id) === 'none';
+          return topicCategoryKey(t) === activeNextCat;
+        }));
+
+    const renderNextTopicItem = (t) => {
+      const sel = d.nextTopicIds.includes(t.id);
+      const eff = effectiveStatusMap.get(t.id) || 'none';
+      const stMeta = TOPIC_STATUS_BADGE[eff] || TOPIC_STATUS_BADGE.none;
+      const inCurrent = d.topicIds.includes(t.id);
+      const subParts = [esc(t.category || 'Загальне'), formatDuration(t.duration)];
+      if (inCurrent) subParts.push('обрано вище');
+      return `
+        <label class="topic-select-item ${sel ? 'selected' : ''}">
+          <input type="checkbox" ${sel ? 'checked' : ''} onchange="toggleDraftNextTopic('${esc(t.id)}')" />
+          <div style="flex:1;min-width:0;">
+            <div style="font-weight:600;word-break:break-word;">${esc(t.title)}</div>
+            <div style="font-size:12px;color:var(--text-secondary);">${subParts.join(' • ')}</div>
+          </div>
+          <span class="badge ${stMeta.badgeClass} topic-status-badge">${stMeta.label}</span>
+        </label>
+      `;
+    };
+
+    const nextTopicPillsHtml = remainingTopics.length ? `
+      <div class="pills-scroll" style="margin-bottom:8px;">
+        <button type="button" class="pill ${activeNextCat === 'all' ? 'active' : ''}" onclick="setDraftNextTopicCategory('all')">Усі (${remainingTopics.length})</button>
+        ${remUnstartedCount > 0 ? `<button type="button" class="pill ${activeNextCat === '__unstarted__' ? 'active' : ''}" onclick="setDraftNextTopicCategory('__unstarted__')">Не пройдені (${remUnstartedCount})</button>` : ''}
+        ${d.nextTopicIds.length ? `<button type="button" class="pill ${activeNextCat === '__selected__' ? 'active' : ''}" onclick="setDraftNextTopicCategory('__selected__')">Обрані (${d.nextTopicIds.length})</button>` : ''}
+        ${remCatGroups.map(g => `
+          <button type="button" class="pill ${activeNextCat === g.key ? 'active' : ''}" onclick="setDraftNextTopicCategory('${esc(g.key)}')">${esc(g.label)} (${g.count})</button>
+        `).join('')}
+      </div>
+    ` : '';
+
+    let nextTopicsHtml = '';
+    if (!allTopics.length) {
+      nextTopicsHtml = `<div style="font-size:13px;color:var(--text-secondary);margin-bottom:10px;">У каталозі ще немає тематик — план можна вписати вручну нижче.</div>`;
+    } else if (!remainingTopics.length) {
+      nextTopicsHtml = `<div class="next-topics-done-banner">Усі тематики каталогу вже засвоєні цим співробітником! Можете вписати індивідуальний план вручну нижче.</div>`;
+    } else {
+      let listInner = '';
+      if (!visibleNextTopics.length) {
+        listInner = `<div style="font-size:13px;color:var(--text-secondary);">У цій категорії не залишилось тематик.</div>`;
+      } else if (activeNextCat === 'all' && remCatGroups.length > 1) {
+        listInner = remCatGroups.map(g => {
+          const gItems = visibleNextTopics.filter(t => topicCategoryKey(t) === g.key);
+          if (!gItems.length) return '';
+          return `
+            <div class="topic-group-header">${esc(g.label)} • ${gItems.length}</div>
+            ${gItems.map(renderNextTopicItem).join('')}
+          `;
+        }).join('');
+      } else {
+        listInner = visibleNextTopics.map(renderNextTopicItem).join('');
+      }
+      nextTopicsHtml = `
+        ${nextTopicPillsHtml}
+        <div class="topic-select-list next-topic-list">${listInner}</div>
+      `;
+    }
 
     const html = `
       ${d.carriedOverCount > 0 ? `
@@ -8165,7 +8580,7 @@
         </div>
         <div class="field">
           <label for="mf_emp">Співробітник</label>
-          <select id="mf_emp">${empOptions}</select>
+          <select id="mf_emp" onchange="onMeetingEmployeeChange(this.value)">${empOptions}</select>
         </div>
         <div class="row-2">
           <div class="field">
@@ -8189,13 +8604,17 @@
           <span>Пройдені тематики (${d.topicIds.length})</span>
           ${activeCat !== 'all' ? `<button type="button" class="quick-chip" style="padding:3px 8px;font-size:11px;" onclick="setDraftMeetingCategory('all')">Показати всі</button>` : ''}
         </div>
+        ${topicStatusSummaryHtml}
         ${topicCatPillsHtml}
         ${selectedStripHtml}
         <div class="topic-select-list">${topicsHtml}</div>
       </div>
 
       <div class="form-section">
-        <div class="form-section-title">Чек-лист зустрічі (${d.checklist.filter(i => i.done).length}/${d.checklist.length})</div>
+        <div class="form-section-title">
+          <span>Чек-лист зустрічі (${d.checklist.filter(i => i.done).length}/${d.checklist.length})</span>
+          ${clWithHistoryCount > 0 ? `<span style="font-size:10.5px;text-transform:none;font-weight:600;color:var(--text-tertiary);">Мітки з минулих: ${clWithHistoryCount}</span>` : ''}
+        </div>
         <div class="checklist-list">${clHtml}</div>
         <div class="add-inline">
           <input id="mf_newCheck" type="text" placeholder="Додати свій пункт чек-листа..." onkeydown="if(event.key==='Enter'){event.preventDefault();addDraftCheckItem();}" />
@@ -8225,8 +8644,16 @@
           <label for="mf_nextDate">Запланована дата</label>
           <input id="mf_nextDate" type="date" value="${esc(d.nextDate || '')}" />
         </div>
+        <div class="field" style="margin-bottom:6px;">
+          <label style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+            <span>Залишились теми (${d.nextTopicIds.length} обрано)</span>
+            ${d.nextTopicIds.length ? `<button type="button" class="quick-chip" style="padding:2px 8px;font-size:11px;" onclick="clearDraftNextTopics()">Очистити</button>` : ''}
+          </label>
+          ${nextSelectedChipsHtml}
+          ${nextTopicsHtml}
+        </div>
         <div class="field">
-          <label for="mf_nextPlan">Що заплановано на наступну зустріч</label>
+          <label for="mf_nextPlan">План вручну / додаткові кроки</label>
           <textarea id="mf_nextPlan" placeholder="Наприклад: оцінити ще 5 консультацій, закріпити блок Give More...">${esc(d.nextPlan || '')}</textarea>
         </div>
       </div>
@@ -8266,6 +8693,7 @@
       notes: (d.notes || '').trim(),
       nextDate: d.nextDate || '',
       nextPlan: (d.nextPlan || '').trim(),
+      nextTopicIds: [...new Set((Array.isArray(d.nextTopicIds) ? d.nextTopicIds : []).filter(id => getTopic(id)))],
       checklist: d.checklist.map(c => ({ id: c.id || uid('mc'), text: c.text.trim(), done: !!c.done })).filter(c => c.text),
       consultations: existingConsults
     };
@@ -8861,6 +9289,7 @@
       state.data.topics = state.data.topics.filter(t => t.id !== topicId);
       state.data.meetings.forEach(m => {
         m.topicIds = (m.topicIds || []).filter(id => id !== topicId);
+        m.nextTopicIds = (m.nextTopicIds || []).filter(id => id !== topicId);
       });
       saveData();
       closeModal();
@@ -11331,7 +11760,7 @@
     const categories = [...catMap.values()].sort((a, b) => b.count - a.count);
     const topTopics = [...topicCountMap.values()].sort((a, b) => b.count - a.count || a.title.localeCompare(b.title, 'uk'));
     const planned = meetings
-      .filter(m => m.nextDate || (m.nextPlan && String(m.nextPlan).trim()))
+      .filter(m => m.nextDate || (m.nextPlan && String(m.nextPlan).trim()) || (Array.isArray(m.nextTopicIds) && m.nextTopicIds.length > 0))
       .sort((a, b) => {
         if (a.nextDate && b.nextDate) return a.nextDate.localeCompare(b.nextDate);
         if (a.nextDate) return -1;
@@ -12364,7 +12793,7 @@
         showPl.forEach(pm => {
           const pEmp = getEmployee(pm.employeeId)?.name || 'Співробітник';
           const pStore = getStore(pm.storeId)?.name || '';
-          const pLines = wrapText(pm.nextPlan || 'Заплановано повторну зустріч', CW - 240, `500 14.5px ${FONT}`);
+          const pLines = wrapText(formatNextPlanFullText(pm) || 'Заплановано повторну зустріч', CW - 240, `500 14.5px ${FONT}`);
           const bh = Math.max(54, 34 + pLines.length * 19);
           ensureSpace(bh + 10);
           rRect(M, y, CW, bh, 12, '#EFF6FF', PAL.blue.bd, 1.2);
@@ -12426,8 +12855,9 @@
             ? wrapText(String(m.notes).trim(), CW - 44, `500 14.5px ${FONT}`)
             : [];
 
-          const nextLines = (m.nextDate || (m.nextPlan && String(m.nextPlan).trim()))
-            ? wrapText(`Наступна зустріч${m.nextDate ? ' (' + formatDate(m.nextDate) + ')' : ''}: ${m.nextPlan || 'Заплановано'}`, CW - 64, `600 14px ${FONT}`)
+          const nextFullTxt = formatNextPlanFullText(m);
+          const nextLines = (m.nextDate || nextFullTxt)
+            ? wrapText(`Наступна зустріч${m.nextDate ? ' (' + formatDate(m.nextDate) + ')' : ''}: ${nextFullTxt || 'Заплановано'}`, CW - 64, `600 14px ${FONT}`)
             : [];
 
           // Calculate header height (everything above checklist items)
@@ -12723,7 +13153,7 @@
         clStr,
         m.notes || '',
         m.nextDate || '',
-        m.nextPlan || ''
+        formatNextPlanFullText(m)
       ].map(csvCell).join(','));
     });
     const bom = '\uFEFF';
@@ -12809,7 +13239,8 @@
           topics: Array.isArray(parsed.topics) ? parsed.topics : [],
           meetings: parsed.meetings.map(m => ({
             ...m,
-            consultations: Array.isArray(m.consultations) ? m.consultations : []
+            consultations: Array.isArray(m.consultations) ? m.consultations : [],
+            nextTopicIds: Array.isArray(m.nextTopicIds) ? m.nextTopicIds : []
           })),
           standaloneAudits: Array.isArray(parsed.standaloneAudits) ? parsed.standaloneAudits : [],
           nonTargetTemplate: (Array.isArray(parsed.nonTargetTemplate) && parsed.nonTargetTemplate.length > 0)
