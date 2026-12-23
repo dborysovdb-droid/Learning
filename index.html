@@ -7109,7 +7109,7 @@
     audit.topFails.forEach(f => {
       const label = `Відпрацювати: ${f.title}`;
       if (!existing.has(label.toLowerCase())) {
-        m.checklist.push({ id: uid('mc'), text: label, done: false });
+        m.checklist.push({ id: uid('mc'), text: label, done: false, manual: true });
         existing.add(label.toLowerCase());
       }
       addedLines.push(`• ${f.title} (${f.count}/${audit.count})`);
@@ -8069,30 +8069,112 @@
   };
 
   // ================= MEETING CREATE / EDIT FORM =================
+  function getTopicChecklistNormSet(topicId) {
+    const tp = getTopic(topicId);
+    const set = new Set();
+    if (tp && Array.isArray(tp.checklist)) {
+      tp.checklist.forEach(item => {
+        const norm = String(item.text || '').trim().toLowerCase();
+        if (norm) set.add(norm);
+      });
+    }
+    return set;
+  }
+
+  function annotateLegacyChecklistSources(draft) {
+    if (!draft || !Array.isArray(draft.checklist)) return;
+    const selectedIds = Array.isArray(draft.topicIds) ? draft.topicIds : [];
+    const topicTextSets = new Map(selectedIds.map(id => [id, getTopicChecklistNormSet(id)]));
+    draft.checklist.forEach(c => {
+      if (c.manual) return;
+      if (Array.isArray(c.sourceTopicIds) && c.sourceTopicIds.length > 0) return;
+      const norm = String(c.text || '').trim().toLowerCase();
+      if (!norm) return;
+      const matched = [];
+      topicTextSets.forEach((tSet, tid) => {
+        if (tSet.has(norm)) matched.push(tid);
+      });
+      if (matched.length > 0) {
+        c.sourceTopicIds = matched;
+      }
+    });
+  }
+
+  function countOrphanCarriedOver(draft) {
+    if (!draft || !Array.isArray(draft.checklist)) return 0;
+    const activeSet = new Set(Array.isArray(draft.topicIds) ? draft.topicIds : []);
+    return draft.checklist.filter(c =>
+      c.carriedOver && !(Array.isArray(c.sourceTopicIds) && c.sourceTopicIds.some(id => activeSet.has(id)))
+    ).length;
+  }
+
   window.createFollowUpMeeting = function(prevMeetingId) {
     const prev = getMeeting(prevMeetingId);
     if (!prev) return;
-    const undone = (prev.checklist || [])
-      .filter(i => !i.done)
-      .map(i => ({ id: uid('mc'), text: i.text, done: false }));
-
     const plannedIds = (Array.isArray(prev.nextTopicIds) ? prev.nextTopicIds : [])
       .filter(id => getTopic(id));
     const initialTopicIds = plannedIds.length
       ? [...new Set(plannedIds)]
-      : (prev.result === 'mastered' ? [] : [...(prev.topicIds || [])]);
+      : (prev.result === 'mastered' ? [] : [...new Set((prev.topicIds || []).filter(id => getTopic(id)))]);
+
+    const initialTopicSet = new Set(initialTopicIds);
+    const initialTopicTextSets = new Map(initialTopicIds.map(id => [id, getTopicChecklistNormSet(id)]));
+
+    const undone = (prev.checklist || [])
+      .filter(i => !i.done)
+      .map(i => {
+        const text = String(i.text || '').trim();
+        if (!text) return null;
+        const norm = text.toLowerCase();
+        const isManual = !!i.manual;
+        const matchedSources = new Set();
+        if (!isManual) {
+          if (Array.isArray(i.sourceTopicIds)) {
+            i.sourceTopicIds.forEach(id => {
+              if (initialTopicSet.has(id)) matchedSources.add(id);
+            });
+          }
+          initialTopicTextSets.forEach((tSet, tid) => {
+            if (tSet.has(norm)) matchedSources.add(tid);
+          });
+        }
+        const entry = {
+          id: uid('mc'),
+          text,
+          done: false,
+          carriedOver: true
+        };
+        if (isManual) entry.manual = true;
+        if (matchedSources.size > 0) entry.sourceTopicIds = [...matchedSources];
+        return entry;
+      })
+      .filter(Boolean);
 
     const checklist = [...undone];
-    const existingTexts = new Set(checklist.map(c => c.text.trim().toLowerCase()));
+    const byNorm = new Map();
+    checklist.forEach(c => {
+      const norm = String(c.text || '').trim().toLowerCase();
+      if (norm && !byNorm.has(norm)) byNorm.set(norm, c);
+    });
+
     if (plannedIds.length) {
-      plannedIds.forEach(tid => {
+      initialTopicIds.forEach(tid => {
         const tp = getTopic(tid);
         if (tp && Array.isArray(tp.checklist)) {
           tp.checklist.forEach(item => {
             const clean = String(item.text || '').trim();
-            if (clean && !existingTexts.has(clean.toLowerCase())) {
-              checklist.push({ id: uid('mc'), text: clean, done: false });
-              existingTexts.add(clean.toLowerCase());
+            if (!clean) return;
+            const norm = clean.toLowerCase();
+            if (byNorm.has(norm)) {
+              const ex = byNorm.get(norm);
+              if (!ex.manual) {
+                if (!Array.isArray(ex.sourceTopicIds)) ex.sourceTopicIds = [];
+                if (!ex.sourceTopicIds.includes(tid)) ex.sourceTopicIds.push(tid);
+              }
+            } else {
+              const created = { id: uid('mc'), text: clean, done: false, sourceTopicIds: [tid] };
+              checklist.push(created);
+              byNorm.set(norm, created);
             }
           });
         }
@@ -8113,7 +8195,7 @@
       nextTopicIds: [],
       checklist,
       consultations: [],
-      carriedOverCount: undone.length
+      carriedOverCount: undone.filter(c => !(Array.isArray(c.sourceTopicIds) && c.sourceTopicIds.some(id => initialTopicSet.has(id)))).length
     };
     state.draftMeetingCategoryFilter = 'all';
     state.draftNextTopicCategoryFilter = 'all';
@@ -8127,6 +8209,9 @@
       state.draftMeeting = JSON.parse(JSON.stringify(m));
       if (!Array.isArray(state.draftMeeting.consultations)) state.draftMeeting.consultations = [];
       if (!Array.isArray(state.draftMeeting.nextTopicIds)) state.draftMeeting.nextTopicIds = [];
+      if (!Array.isArray(state.draftMeeting.topicIds)) state.draftMeeting.topicIds = [];
+      if (!Array.isArray(state.draftMeeting.checklist)) state.draftMeeting.checklist = [];
+      annotateLegacyChecklistSources(state.draftMeeting);
       state.draftMeeting.carriedOverCount = 0;
     } else {
       let defaultStoreId = prefillStoreId || (state.selectedStoreId !== 'all' ? state.selectedStoreId : (state.data.stores[0]?.id || ''));
@@ -8230,20 +8315,58 @@
   window.toggleDraftTopic = function(topicId) {
     syncDraftFieldsFromDOM();
     const d = state.draftMeeting;
+    if (!Array.isArray(d.topicIds)) d.topicIds = [];
+    if (!Array.isArray(d.checklist)) d.checklist = [];
     const idx = d.topicIds.indexOf(topicId);
     if (idx >= 0) {
       d.topicIds.splice(idx, 1);
+      const activeSet = new Set(d.topicIds);
+      const removedTopicTexts = getTopicChecklistNormSet(topicId);
+      const remainingTopicTextSets = d.topicIds.map(id => getTopicChecklistNormSet(id));
+      const beforeLen = d.checklist.length;
+
+      d.checklist = d.checklist.filter(c => {
+        if (c.manual) return true;
+        if (Array.isArray(c.sourceTopicIds) && c.sourceTopicIds.length > 0) {
+          c.sourceTopicIds = c.sourceTopicIds.filter(id => id !== topicId && activeSet.has(id));
+          return c.sourceTopicIds.length > 0;
+        }
+        const norm = String(c.text || '').trim().toLowerCase();
+        if (removedTopicTexts.has(norm)) {
+          return remainingTopicTextSets.some(tSet => tSet.has(norm));
+        }
+        return true;
+      });
+
+      const removed = beforeLen - d.checklist.length;
+      if (d.carriedOverCount > 0) {
+        d.carriedOverCount = countOrphanCarriedOver(d);
+      }
+      if (removed > 0) showToast(`Прибрано ${removed} п. чек-листа з теми`);
     } else {
       d.topicIds.push(topicId);
       const topic = getTopic(topicId);
       if (topic && Array.isArray(topic.checklist)) {
-        const existingTexts = new Set(d.checklist.map(c => c.text.trim().toLowerCase()));
+        const byNorm = new Map();
+        d.checklist.forEach(c => {
+          const norm = String(c.text || '').trim().toLowerCase();
+          if (norm && !byNorm.has(norm)) byNorm.set(norm, c);
+        });
         let added = 0;
         topic.checklist.forEach(item => {
-          const clean = item.text.trim();
-          if (clean && !existingTexts.has(clean.toLowerCase())) {
-            d.checklist.push({ id: uid('mc'), text: clean, done: false });
-            existingTexts.add(clean.toLowerCase());
+          const clean = String(item.text || '').trim();
+          if (!clean) return;
+          const norm = clean.toLowerCase();
+          if (byNorm.has(norm)) {
+            const ex = byNorm.get(norm);
+            if (!ex.manual) {
+              if (!Array.isArray(ex.sourceTopicIds)) ex.sourceTopicIds = [];
+              if (!ex.sourceTopicIds.includes(topicId)) ex.sourceTopicIds.push(topicId);
+            }
+          } else {
+            const created = { id: uid('mc'), text: clean, done: false, sourceTopicIds: [topicId] };
+            d.checklist.push(created);
+            byNorm.set(norm, created);
             added++;
           }
         });
@@ -8262,7 +8385,9 @@
 
   window.removeDraftCheck = function(itemId) {
     syncDraftFieldsFromDOM();
-    state.draftMeeting.checklist = state.draftMeeting.checklist.filter(c => c.id !== itemId);
+    const d = state.draftMeeting;
+    d.checklist = d.checklist.filter(c => c.id !== itemId);
+    if (d.carriedOverCount > 0) d.carriedOverCount = countOrphanCarriedOver(d);
     renderMeetingFormModal(true);
   };
 
@@ -8271,15 +8396,25 @@
     const inp = document.getElementById('mf_newCheck');
     const text = (inp?.value || '').trim();
     if (!text) return;
-    state.draftMeeting.checklist.push({ id: uid('mc'), text, done: false });
+    state.draftMeeting.checklist.push({ id: uid('mc'), text, done: false, manual: true });
     renderMeetingFormModal(true);
     setTimeout(() => document.getElementById('mf_newCheck')?.focus(), 30);
   };
 
   window.clearCarriedOverChecklist = function() {
     syncDraftFieldsFromDOM();
-    state.draftMeeting.checklist = [];
-    state.draftMeeting.carriedOverCount = 0;
+    const d = state.draftMeeting;
+    const activeSet = new Set(Array.isArray(d.topicIds) ? d.topicIds : []);
+    const hasTaggedCarried = d.checklist.some(c => c.carriedOver);
+    if (hasTaggedCarried) {
+      d.checklist = d.checklist.filter(c => {
+        if (!c.carriedOver) return true;
+        return Array.isArray(c.sourceTopicIds) && c.sourceTopicIds.some(id => activeSet.has(id));
+      });
+    } else {
+      d.checklist = [];
+    }
+    d.carriedOverCount = 0;
     renderMeetingFormModal(true);
   };
 
@@ -8694,7 +8829,18 @@
       nextDate: d.nextDate || '',
       nextPlan: (d.nextPlan || '').trim(),
       nextTopicIds: [...new Set((Array.isArray(d.nextTopicIds) ? d.nextTopicIds : []).filter(id => getTopic(id)))],
-      checklist: d.checklist.map(c => ({ id: c.id || uid('mc'), text: c.text.trim(), done: !!c.done })).filter(c => c.text),
+      checklist: d.checklist.map(c => {
+        const cleanText = String(c.text || '').trim();
+        if (!cleanText) return null;
+        const out = { id: c.id || uid('mc'), text: cleanText, done: !!c.done };
+        if (c.manual) {
+          out.manual = true;
+        } else if (Array.isArray(c.sourceTopicIds)) {
+          const validIds = [...new Set(c.sourceTopicIds.filter(id => d.topicIds.includes(id)))];
+          if (validIds.length > 0) out.sourceTopicIds = validIds;
+        }
+        return out;
+      }).filter(Boolean),
       consultations: existingConsults
     };
 
@@ -9142,7 +9288,7 @@
       state.draftMeeting.topicIds = [topicId];
       state.draftMeeting.duration = Number(t.duration) || 45;
       state.draftMeeting.checklist = (t.checklist || [])
-        .map(c => ({ id: uid('mc'), text: c.text.trim(), done: false }))
+        .map(c => ({ id: uid('mc'), text: String(c.text || '').trim(), done: false, sourceTopicIds: [topicId] }))
         .filter(c => c.text);
       state.draftMeetingCategoryFilter = topicCategoryKey(t);
       renderMeetingFormModal();
