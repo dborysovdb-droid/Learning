@@ -9650,11 +9650,18 @@
 
 
   // ================= VISUAL STORE REPORT EXPORT (PDF + STYLED XLSX) =================
-  async function shareOrDownloadBlob(filename, blob, mime) {
+  const STORE_REPORT_SHARE_TEXT = 'Колеги, прошу проаналізувати статистику, перевірити реєстрації та підтягнути провали';
+
+  async function shareOrDownloadBlob(filename, blob, mime, shareText = '') {
     try {
       const file = new File([blob], filename, { type: mime });
+      const cleanText = String(shareText || '').trim();
+      if (cleanText && navigator.canShare && navigator.canShare({ files: [file], text: cleanText })) {
+        await navigator.share({ files: [file], text: cleanText });
+        return 'shared';
+      }
       if (navigator.canShare && navigator.canShare({ files: [file] })) {
-        await navigator.share({ files: [file], title: filename });
+        await navigator.share({ files: [file] });
         return 'shared';
       }
     } catch (e) {
@@ -10317,7 +10324,7 @@
 
       const pdfBlob = buildPdfFromJpegs(jpegPages);
       const fname = `zvit_${sanitizeFilename(bundle?.outlet || store.name)}_${todayStr()}.pdf`;
-      const res = await shareOrDownloadBlob(fname, pdfBlob, 'application/pdf');
+      const res = await shareOrDownloadBlob(fname, pdfBlob, 'application/pdf', STORE_REPORT_SHARE_TEXT);
       if (res !== 'cancelled') {
         closeModal();
         showToast(res === 'shared' ? 'PDF-звіт готовий до відправки' : 'PDF-звіт збережено');
@@ -10789,7 +10796,7 @@
       ], xlsxMime);
 
       const fname = `zvit_${sanitizeFilename(bundle?.outlet || store.name)}_${todayStr()}.xlsx`;
-      const res = await shareOrDownloadBlob(fname, zipBlob, xlsxMime);
+      const res = await shareOrDownloadBlob(fname, zipBlob, xlsxMime, STORE_REPORT_SHARE_TEXT);
       if (res !== 'cancelled') {
         closeModal();
         showToast(res === 'shared' ? 'Excel-звіт готовий до відправки' : 'Excel-звіт (.xlsx) збережено');
