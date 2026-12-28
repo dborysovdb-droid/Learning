@@ -9650,7 +9650,11 @@
 
 
   // ================= VISUAL STORE REPORT EXPORT (PDF + STYLED XLSX) =================
-  const STORE_REPORT_SHARE_TEXT = 'Колеги, прошу проаналізувати статистику, перевірити реєстрації та підтягнути провали';
+  function getStoreReportShareText() {
+    const rawDate = String(state.excel?.reportDate || '').trim();
+    const reportDateStr = (rawDate && rawDate !== '—') ? rawDate : formatDate(todayStr());
+    return `Колеги, прошу проаналізувати статистику від ${reportDateStr}, перевірити реєстрації та підтягнути провали`;
+  }
 
   async function shareOrDownloadBlob(filename, blob, mime, shareText = '') {
     try {
@@ -10324,7 +10328,7 @@
 
       const pdfBlob = buildPdfFromJpegs(jpegPages);
       const fname = `zvit_${sanitizeFilename(bundle?.outlet || store.name)}_${todayStr()}.pdf`;
-      const res = await shareOrDownloadBlob(fname, pdfBlob, 'application/pdf', STORE_REPORT_SHARE_TEXT);
+      const res = await shareOrDownloadBlob(fname, pdfBlob, 'application/pdf', getStoreReportShareText());
       if (res !== 'cancelled') {
         closeModal();
         showToast(res === 'shared' ? 'PDF-звіт готовий до відправки' : 'PDF-звіт збережено');
@@ -10796,7 +10800,7 @@
       ], xlsxMime);
 
       const fname = `zvit_${sanitizeFilename(bundle?.outlet || store.name)}_${todayStr()}.xlsx`;
-      const res = await shareOrDownloadBlob(fname, zipBlob, xlsxMime, STORE_REPORT_SHARE_TEXT);
+      const res = await shareOrDownloadBlob(fname, zipBlob, xlsxMime, getStoreReportShareText());
       if (res !== 'cancelled') {
         closeModal();
         showToast(res === 'shared' ? 'Excel-звіт готовий до відправки' : 'Excel-звіт (.xlsx) збережено');
