@@ -1961,6 +1961,45 @@
       color: var(--green);
     }
 
+    /* ================= V17 SHARE MESSAGE TEMPLATES ================= */
+    .share-preview-box {
+      background: var(--surface-2);
+      border: 0.5px solid var(--border);
+      border-radius: 11px;
+      padding: 10px 11px;
+      font-size: 12.5px;
+      line-height: 1.45;
+      color: var(--text);
+      white-space: pre-wrap;
+      word-break: break-word;
+      max-height: 185px;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+    }
+    .share-meta-note {
+      font-size: 11px;
+      color: var(--text-tertiary);
+      margin-top: 6px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .share-copy-btn {
+      border: 0.5px solid var(--border);
+      background: var(--surface);
+      color: var(--primary);
+      border-radius: 8px;
+      padding: 4px 9px;
+      font-size: 11.5px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .share-copy-btn:active {
+      opacity: 0.75;
+    }
+
 </style>
 </head>
 <body>
@@ -2043,6 +2082,7 @@
   const STORAGE_KEY = 'plan_navchannya_v2_data';
   const EXCEL_STORAGE_KEY = 'plan_navchannya_v3_excel';
   const THEME_KEY = 'plan_navchannya_v2_theme';
+  const STORE_SHARE_TEMPLATE_KEY = 'plan_navchannya_v17_share_tpl';
   const MAX_CONSULTATIONS = 10;
   const DEFAULT_SUPERVISOR = 'БОРИСОВ ДЕНИС ЄВГЕНІЙОВИЧ';
   const ALL_SUPERVISORS = '__ALL__';
@@ -4859,6 +4899,8 @@
     topicProgressFilter: 'all',
     topicCategoryFilter: 'all',
     theme: localStorage.getItem(THEME_KEY) || 'auto',
+    storeShareTemplate: localStorage.getItem(STORE_SHARE_TEMPLATE_KEY) === 'final' ? 'final' : 'current',
+    storeShareFinalMonth: '',
     draftMeeting: null,
     draftMeetingCategoryFilter: 'all',
     draftNextTopicCategoryFilter: 'all',
@@ -9650,11 +9692,252 @@
 
 
   // ================= VISUAL STORE REPORT EXPORT (PDF + STYLED XLSX) =================
-  function getStoreReportShareText() {
+  function ukPlural(n, one, few, many) {
+    const abs = Math.abs(Math.trunc(Number(n) || 0));
+    const mod100 = abs % 100;
+    const mod10 = abs % 10;
+    if (mod100 >= 11 && mod100 <= 19) return many;
+    if (mod10 === 1) return one;
+    if (mod10 >= 2 && mod10 <= 4) return few;
+    return many;
+  }
+
+  function parseReportDateToMonth(dateStr) {
+    const m = String(dateStr || '').trim().match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})$/);
+    if (!m) return '';
+    return `${m[3]}-${m[2].padStart(2, '0')}`;
+  }
+
+  function formatRemainingQty(rawRem) {
+    const val = Number(rawRem);
+    if (!Number.isFinite(val) || val <= 1e-9) return 0;
+    if (Math.abs(val - Math.round(val)) < 1e-6) return Math.round(val);
+    return Math.ceil(val - 1e-9);
+  }
+
+  function fmtGapNum(val) {
+    const n = Math.round(Number(val) * 10) / 10;
+    return Number.isFinite(n) ? String(n).replace(/\.0$/, '') : '0';
+  }
+
+  function getDefaultShareFinalMonth() {
+    const fromReport = parseReportDateToMonth(state.excel?.reportDate);
+    return fromReport || currentMonthStr();
+  }
+
+  function buildStoreReportShareText(storeId, templateOverride = null, finalMonthOverride = null) {
     const rawDate = String(state.excel?.reportDate || '').trim();
     const reportDateStr = (rawDate && rawDate !== '—') ? rawDate : formatDate(todayStr());
-    return `Колеги, прошу проаналізувати статистику від ${reportDateStr}, перевірити реєстрації та підтягнути провали`;
+    const tpl = templateOverride || state.storeShareTemplate || 'current';
+
+    if (tpl === 'final') {
+      const ym = finalMonthOverride || state.storeShareFinalMonth || getDefaultShareFinalMonth();
+      const monthLabel = formatMonthLabel(ym).toLowerCase();
+      return `Колеги, до вашої уваги фінальна статистика за ${monthLabel}, прошу проаналізувати її.`;
+    }
+
+    const store = getStore(storeId);
+    const bundle = store ? getStoreExcelBundle(store) : null;
+    const t = bundle?.total || null;
+    const pyao = bundle?.pyao || null;
+    const prpAll = bundle?.prpIssues || [];
+    const popMiss = bundle?.popMissing || [];
+    const hasExcelBundle = !!(t || pyao || prpAll.length || popMiss.length);
+
+    if (!hasExcelBundle) {
+      return `Колеги, прошу проаналізувати статистику від ${reportDateStr}, перевірити реєстрації та підтягнути провали.`;
+    }
+
+    // 1. Registrations clauses
+    const introClauses = [`Колеги, прошу проаналізувати статистику від ${reportDateStr}`];
+    if (popMiss.length > 0) {
+      introClauses.push(
+        `перевірити реєстрації PoP (у вас ${popMiss.length} ${ukPlural(popMiss.length, 'незареєстрований в Siebel контракт', 'незареєстровані в Siebel контракти', 'незареєстрованих в Siebel контрактів')})`
+      );
+    }
+
+    const prpFail = prpAll.filter(x => String(x.status || '').trim().toLowerCase() === 'неуспішно').length;
+    const prpCheck = prpAll.length - prpFail;
+    if (prpFail > 0 && prpCheck > 0) {
+      introClauses.push(
+        `звернути увагу на PrP (у вас ${prpFail} ${ukPlural(prpFail, 'невдала активація', 'невдалі активації', 'невдалих активацій')} та ${prpCheck} на перевірці)`
+      );
+    } else if (prpFail > 0) {
+      introClauses.push(
+        `звернути увагу на PrP (у вас ${prpFail} ${ukPlural(prpFail, 'невдала активація', 'невдалі активації', 'невдалих активацій')})`
+      );
+    } else if (prpCheck > 0) {
+      introClauses.push(
+        `звернути увагу на PrP (у вас ${prpCheck} ${ukPlural(prpCheck, 'активація на перевірці', 'активації на перевірці', 'активацій на перевірці')})`
+      );
+    }
+
+    // 2. Plan metrics not yet completed to Level 3 (or highest available level)
+    const planLines = [];
+    if (t) {
+      const planMetrics = [
+        { label: 'Активації PrP + PoP', fact: t.actFact, r1: t.actR1, r2: t.actR2, r3: t.actR3 },
+        { label: 'Контракти B2C (PoP)', fact: t.popFact, r1: t.popR1, r2: t.popR2, r3: t.popR3 },
+        { label: 'MNP', fact: t.mnpFact, r1: t.mnpR1, r2: t.mnpR2, r3: t.mnpR3 },
+        { label: 'GigaCombo', fact: t.gcFact, r1: t.gcL1, r2: t.gcL2, r3: t.gcL3 },
+        { label: 'Акційні гаджети', fact: t.gadgFact, r1: t.gadgR1, r2: t.gadgR2, r3: t.gadgR3 },
+        { label: 'Додаткові послуги', fact: t.vasFact, r1: t.vasR1, r2: t.vasR2, r3: t.vasR3 },
+        { label: 'Контракти B2B', fact: t.b2bFact, r1: t.b2bR1, r2: t.b2bR2, r3: t.b2bR3 }
+      ];
+      planMetrics.forEach(pm => {
+        const levels = [
+          { lvl: 1, val: Number(pm.r1) || 0 },
+          { lvl: 2, val: Number(pm.r2) || 0 },
+          { lvl: 3, val: Number(pm.r3) || 0 }
+        ].filter(x => x.val > 0);
+        if (!levels.length) return;
+        const fact = Number(pm.fact) || 0;
+        const gaps = levels
+          .map(x => ({ lvl: x.lvl, rem: formatRemainingQty(x.val - fact) }))
+          .filter(x => x.rem > 0);
+        if (!gaps.length) return;
+        const gapStr = gaps.map(g => `${g.rem} до ${g.lvl} р.`).join(', ');
+        planLines.push(`• ${pm.label} (${fmtNum(fact, 1)}): залишилось ${gapStr}`);
+      });
+    }
+
+    // 3. Qualitative metrics — store level vs green target
+    const storeQualLines = [];
+    const storeTnps = (t?.tnps !== null && t?.tnps !== undefined) ? t.tnps : (pyao?.tnps ?? null);
+    const storeSl = (t?.sl !== null && t?.sl !== undefined) ? t.sl : (pyao?.sl ?? null);
+    const storeFcla = t?.fcla ?? null;
+    const storeNbo = t?.nboPct ?? null;
+    const storeGcNbo = (t?.gcNboTot > 0 && t?.gcNboPct !== null && t?.gcNboPct !== undefined) ? t.gcNboPct : null;
+
+    if (storeTnps !== null) {
+      const p = toRoundedPct(storeTnps);
+      if (p < 59) storeQualLines.push(`• tNPS: ${fmtGapNum(p)}% (ще +${fmtGapNum(59 - p)}% до 59%)`);
+    }
+    if (storeSl !== null) {
+      const p = toRoundedPct(storeSl);
+      if (p < 87) storeQualLines.push(`• SL < 10 хв: ${fmtGapNum(p)}% (ще +${fmtGapNum(87 - p)}% до 87%)`);
+    }
+    if (storeFcla !== null) {
+      const p = toRoundedPct(storeFcla);
+      if (p > 5) storeQualLines.push(`• FC_LA 6 day: ${fmtGapNum(p)}% (знизити на ${fmtGapNum(p - 5)}% до ≤5%)`);
+    }
+    if (storeNbo !== null) {
+      const p = toRoundedPct(storeNbo);
+      if (p < 80) storeQualLines.push(`• NBO: ${fmtGapNum(p)}% (ще +${fmtGapNum(80 - p)}% до 80%)`);
+    }
+    if (storeGcNbo !== null) {
+      const p = toRoundedPct(storeGcNbo);
+      if (p < 80) storeQualLines.push(`• NBO Gigabit/GigaCombo: ${fmtGapNum(p)}% (ще +${fmtGapNum(80 - p)}% до 80%)`);
+    }
+
+    // 4. Qualitative metrics — per employee (ПЯО)
+    const empQualLines = [];
+    if (pyao && Array.isArray(pyao.employees) && pyao.employees.length) {
+      const storeEmps = store ? state.data.employees.filter(e => e.storeId === store.id) : [];
+      pyao.employees.forEach(pe => {
+        const bare = String(pe.login || '').toUpperCase().replace(/^RM/, '');
+        const linkedEmp = storeEmps.find(e => String(e.login || '').toUpperCase().replace(/^RM/, '') === bare);
+        const empLabel = linkedEmp ? linkedEmp.name : pe.login;
+        const empParts = [];
+        if (pe.tnps !== null && pe.tnps !== undefined) {
+          const p = toRoundedPct(pe.tnps);
+          if (p < 59) empParts.push(`tNPS ${fmtGapNum(p)}% (ще +${fmtGapNum(59 - p)}% до 59%)`);
+        }
+        if (pe.sl !== null && pe.sl !== undefined) {
+          const p = toRoundedPct(pe.sl);
+          if (p < 87) empParts.push(`SL ${fmtGapNum(p)}% (ще +${fmtGapNum(87 - p)}% до 87%)`);
+        }
+        if (empParts.length) {
+          empQualLines.push(`• ${empLabel}: ${empParts.join(', ')}`);
+        }
+      });
+    }
+
+    const hasGaps = planLines.length > 0 || storeQualLines.length > 0 || empQualLines.length > 0;
+    const hasRegIssues = popMiss.length > 0 || prpAll.length > 0;
+
+    if (!hasRegIssues && !hasGaps) {
+      return `Колеги, прошу проаналізувати статистику від ${reportDateStr}. Усі планові та якісні показники в цільовій зоні, проблемних реєстрацій немає!`;
+    }
+
+    let head = '';
+    if (introClauses.length === 1) {
+      head = hasGaps ? `${introClauses[0]} та підтягнути провали:` : `${introClauses[0]}.`;
+    } else {
+      head = hasGaps
+        ? `${introClauses.join(', ')} та підтягнути провали:`
+        : `${introClauses.slice(0, -1).join(', ')} та ${introClauses[introClauses.length - 1]}.`;
+    }
+
+    const sections = [head];
+    if (planLines.length) {
+      sections.push(`Плани (факт до рівнів):\n${planLines.join('\n')}`);
+    }
+    if (storeQualLines.length) {
+      sections.push(`Якісні по магазину:\n${storeQualLines.join('\n')}`);
+    }
+    if (empQualLines.length) {
+      sections.push(`Якісні по співробітниках (ПЯО):\n${empQualLines.join('\n')}`);
+    }
+    return sections.join('\n\n');
   }
+
+  window.setStoreShareTemplate = function(tpl, storeId) {
+    state.storeShareTemplate = tpl === 'final' ? 'final' : 'current';
+    localStorage.setItem(STORE_SHARE_TEMPLATE_KEY, state.storeShareTemplate);
+    if (state.storeShareTemplate === 'final' && !state.storeShareFinalMonth) {
+      state.storeShareFinalMonth = getDefaultShareFinalMonth();
+    }
+    const btnCur = document.getElementById('shareTplBtnCurrent');
+    const btnFin = document.getElementById('shareTplBtnFinal');
+    const monthWrap = document.getElementById('shareFinalMonthWrap');
+    const previewEl = document.getElementById('sharePreviewText');
+    const lenEl = document.getElementById('sharePreviewLen');
+    if (btnCur) btnCur.className = `seg-btn ${state.storeShareTemplate === 'current' ? 'active-blue' : ''}`;
+    if (btnFin) btnFin.className = `seg-btn ${state.storeShareTemplate === 'final' ? 'active-blue' : ''}`;
+    if (monthWrap) monthWrap.classList.toggle('hidden', state.storeShareTemplate !== 'final');
+    if (previewEl) {
+      const txt = buildStoreReportShareText(storeId);
+      previewEl.textContent = txt;
+      if (lenEl) lenEl.textContent = `${txt.length} симв.`;
+    }
+  };
+
+  window.setStoreShareFinalMonth = function(ym, storeId) {
+    state.storeShareFinalMonth = ym || getDefaultShareFinalMonth();
+    const previewEl = document.getElementById('sharePreviewText');
+    const lenEl = document.getElementById('sharePreviewLen');
+    if (previewEl) {
+      const txt = buildStoreReportShareText(storeId);
+      previewEl.textContent = txt;
+      if (lenEl) lenEl.textContent = `${txt.length} симв.`;
+    }
+  };
+
+  window.copyStoreShareText = async function(storeId) {
+    const txt = buildStoreReportShareText(storeId);
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(txt);
+        showToast('Текст повідомлення скопійовано');
+        return;
+      }
+    } catch (e) {}
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = txt;
+      ta.style.position = 'fixed';
+      ta.style.left = '-9999px';
+      document.body.appendChild(ta);
+      ta.focus();
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+      showToast('Текст повідомлення скопійовано');
+    } catch (e) {
+      showToast('Не вдалося скопіювати текст');
+    }
+  };
 
   async function shareOrDownloadBlob(filename, blob, mime, shareText = '') {
     try {
@@ -9698,6 +9981,9 @@
     const st = getStoreStats(store.id);
     const regsCnt = (bundle?.prpIssues?.length || 0) + (bundle?.popMissing?.length || 0);
     const pyaoCnt = bundle?.pyao?.employees?.length || 0;
+    const shareTpl = state.storeShareTemplate === 'final' ? 'final' : 'current';
+    const finalMonthVal = state.storeShareFinalMonth || getDefaultShareFinalMonth();
+    const previewMsg = buildStoreReportShareText(store.id, shareTpl, finalMonthVal);
 
     const html = `
       <div class="detail-block" style="margin-bottom:12px;">
@@ -9711,6 +9997,26 @@
           <span class="badge badge-blue">ПЯО: ${pyaoCnt}</span>
           <span class="badge ${regsCnt ? 'badge-red' : 'badge-gray'}">Пробл. реєстр.: ${regsCnt}</span>
           ${st.audit.count ? `<span class="badge badge-orange">Консультації: ${st.audit.count}</span>` : ''}
+        </div>
+      </div>
+
+      <div class="form-section" style="margin-bottom:12px;">
+        <div class="form-section-title">
+          <span>Шаблон повідомлення (Telegram)</span>
+          <button type="button" class="share-copy-btn" onclick="copyStoreShareText('${esc(store.id)}')">Копіювати</button>
+        </div>
+        <div class="segmented-2" style="margin-bottom:10px;">
+          <button id="shareTplBtnCurrent" type="button" class="seg-btn ${shareTpl === 'current' ? 'active-blue' : ''}" onclick="setStoreShareTemplate('current', '${esc(store.id)}')">Проміжна (з розбором)</button>
+          <button id="shareTplBtnFinal" type="button" class="seg-btn ${shareTpl === 'final' ? 'active-blue' : ''}" onclick="setStoreShareTemplate('final', '${esc(store.id)}')">Фінальна (за місяць)</button>
+        </div>
+        <div id="shareFinalMonthWrap" class="field ${shareTpl === 'final' ? '' : 'hidden'}" style="margin-bottom:10px;">
+          <label for="shareFinalMonthInput">Місяць фінальної статистики</label>
+          <input id="shareFinalMonthInput" type="month" value="${esc(finalMonthVal)}" onchange="setStoreShareFinalMonth(this.value, '${esc(store.id)}')" />
+        </div>
+        <div id="sharePreviewText" class="share-preview-box">${esc(previewMsg)}</div>
+        <div class="share-meta-note">
+          <span>Цей текст додається до PDF / Excel при відправці.</span>
+          <span id="sharePreviewLen">${previewMsg.length} симв.</span>
         </div>
       </div>
 
@@ -10328,7 +10634,7 @@
 
       const pdfBlob = buildPdfFromJpegs(jpegPages);
       const fname = `zvit_${sanitizeFilename(bundle?.outlet || store.name)}_${todayStr()}.pdf`;
-      const res = await shareOrDownloadBlob(fname, pdfBlob, 'application/pdf', getStoreReportShareText());
+      const res = await shareOrDownloadBlob(fname, pdfBlob, 'application/pdf', buildStoreReportShareText(store.id));
       if (res !== 'cancelled') {
         closeModal();
         showToast(res === 'shared' ? 'PDF-звіт готовий до відправки' : 'PDF-звіт збережено');
@@ -10800,7 +11106,7 @@
       ], xlsxMime);
 
       const fname = `zvit_${sanitizeFilename(bundle?.outlet || store.name)}_${todayStr()}.xlsx`;
-      const res = await shareOrDownloadBlob(fname, zipBlob, xlsxMime, getStoreReportShareText());
+      const res = await shareOrDownloadBlob(fname, zipBlob, xlsxMime, buildStoreReportShareText(store.id));
       if (res !== 'cancelled') {
         closeModal();
         showToast(res === 'shared' ? 'Excel-звіт готовий до відправки' : 'Excel-звіт (.xlsx) збережено');
